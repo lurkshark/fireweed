@@ -189,7 +189,7 @@ var commands = map[string]syntax{
 }
 
 const helpUsage = "Use fireweed help or fireweed help <command>."
-const initUsage = "Use fireweed init --recipe <recipe> --agent <agent>. Recipes: go, typescript-pnpm, python-uv, none, or a local directory. Agents: codex, claude, or a shell template with {prompt} or {prompt_file}."
+const initUsage = "Use fireweed init --recipe <recipe> --agent <agent>. Recipes: go, typescript-pnpm, python-uv, rust-cargo, none, or a local directory. Agents: codex, claude, or a shell template with {prompt} or {prompt_file}."
 
 func help(args []string) (response, bool) {
 	if len(args) == 0 {
