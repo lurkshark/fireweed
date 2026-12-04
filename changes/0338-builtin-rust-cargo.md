@@ -2,6 +2,8 @@
 bases:
     AST-004: f2792936
 module: assets
+phase: audit
+run: 20261204T205739-c0fbdbd9cb40746252d88b8a
 ---
 
 ## Motivation
@@ -18,32 +20,32 @@ in init help and copy the embedded project-relative payload through normal init.
 
 ## Added
 
-### new:rust-cargo-bundle
+### AST-079
 The rust-cargo recipe MUST provide a Cargo workspace and module templates, zoned
 as a retained library interface, integration evals, and disposable implementation.
 It MUST supply setup, eval, and boundaries hooks, protect its glue, and permit
 workers to update the workspace Cargo.lock.
 
-### new:rust-cargo-instructions
+### AST-080
 The rust-cargo instructions MUST explain toolchain prerequisites and scratch
 setup, naming spec-linked integration evals, and adding a disposable stub behind
 a retained signature.
 
-### new:rust-cargo-init-help
+### AST-081
 CommandHelp for init MUST list rust-cargo as a built-in recipe.
 
-### new:rust-cargo-eval
+### AST-082
 The Rust eval hook MUST run the requested crate's integration tests and write
 JUnit testcase names, classnames, results including ignored tests, and durations
 to the requested report path. It MUST preserve test failure exit status.
 
-### new:rust-cargo-boundaries
+### AST-083
 The project-wide Rust boundaries hook MUST read FIREWEED_BIN modules --json and
 report Cargo path dependencies on undeclared Fireweed modules. It MUST report
 integration evals that compile source outside their own tests directory, and
 prefix each violation with its Fireweed module name.
 
-### new:rust-cargo-canaries
+### AST-084
 The Rust bundle MUST supply version-1 Doctor canaries for a covered baseline,
 an undeclared module dependency, an eval that reaches past the retained
 interface, a failing spec-linked eval, and an unmapped eval. Each nonbaseline
@@ -85,3 +87,20 @@ Acceptance gate before completing implementation:
    Confirm Doctor leaves no canary modules behind. Record the actual commands,
    tool versions, and result here in Notes. The prior local-recipe proof is
    source material for this change and the built-in must pass independently.
+
+The evals exercise the public assets API and run the returned hooks in
+temporary Cargo workspaces. The focused Go run failed for AST-004 and AST-079
+through AST-084 because the current product rejects `rust-cargo` and init help
+omits it. With `GOCACHE=/tmp/fireweed-rebuild-cache`, the pinned controller's
+`fireweed verify builtin-rust-cargo` reported `verify passed (evals)` and
+accepted the fail-first evidence.
+
+Implement the bundle in `packages/assets/internal/recipe/recipe.go` and its
+embedded `files/` directory. Update init help in
+`packages/assets/internal/content/command_help.go`. These paths are in the
+assets implementation zone and the existing public interface exposes both
+behaviors.
+## Provenance
+
+- evals 2026-12-04T21:04:09.217984Z agent=codex fireweed=0.3.0 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=170 failing=8 passing=162
+
