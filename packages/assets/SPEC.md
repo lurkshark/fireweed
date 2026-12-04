@@ -23,7 +23,8 @@ Playbook MUST return nonempty instructions for author-change, evals, audit, impl
 Explain MUST describe the cause and corrective action for C01 (invalid configuration), C04 (non-normative text), C05 (foreign or duplicate spec/edit identities), C06 (invalid tags), C07 (missing Motivation or invalid change module target), C08 (missing/stale edit bases or absent targets), C09 (undeclared handles), X01 (boundary violations), X02 (missing/incomplete boundary hooks), X03 (reasoned boundary opt-out), X04 (unnecessary boundary enforcement), U01 (invalid arguments/options or unsupported commands), U02 (unknown or ambiguous requested names) and P2-01 (missing genuine fail-first evidence). Explain MUST reject unknown codes.
 
 ### AST-004
-BuiltinRecipe MUST return the embedded recipes for go, typescript-pnpm and python-uv and reject unknown names.
+BuiltinRecipe MUST return the embedded recipes for go, typescript-pnpm, python-uv
+and rust-cargo and reject unknown names.
 
 ### AST-005
 The Go eval hook MUST run the requested module's Go tests and write JUnit testcase names, classnames, pass/fail/skip and elapsed seconds while preserving test failure exit status.
@@ -305,6 +306,37 @@ a recipe and worker. It MUST instruct them to run `fireweed init`, follow the
 printed recipe instructions, and describe the project in `SYSTEM.md`. It MUST
 direct them to commit the setup before running `fireweed doctor`.
 
+### AST-079
+The rust-cargo recipe MUST provide a Cargo workspace and module templates, zoned
+as a retained library interface, integration evals, and disposable implementation.
+It MUST supply setup, eval, and boundaries hooks, protect its glue, and permit
+workers to update the workspace Cargo.lock.
+
+### AST-080
+The rust-cargo instructions MUST explain toolchain prerequisites and scratch
+setup, naming spec-linked integration evals, and adding a disposable stub behind
+a retained signature.
+
+### AST-081
+CommandHelp for init MUST list rust-cargo as a built-in recipe.
+
+### AST-082
+The Rust eval hook MUST run the requested crate's integration tests and write
+JUnit testcase names, classnames, results including ignored tests, and durations
+to the requested report path. It MUST preserve test failure exit status.
+
+### AST-083
+The project-wide Rust boundaries hook MUST read FIREWEED_BIN modules --json and
+report Cargo path dependencies on undeclared Fireweed modules. It MUST report
+integration evals that compile source outside their own tests directory, and
+prefix each violation with its Fireweed module name.
+
+### AST-084
+The Rust bundle MUST supply version-1 Doctor canaries for a covered baseline,
+an undeclared module dependency, an eval that reaches past the retained
+interface, a failing spec-linked eval, and an unmapped eval. Each nonbaseline
+canary MUST trigger its corresponding check, which MUST recover after removal.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,
@@ -313,3 +345,7 @@ direct them to commit the setup before running `fireweed doctor`.
 a Go module; the recipe instructions explain that prerequisite.
 
 - additional-language-recipes: The TypeScript eval hook uses Node's built-in TypeScript test runner through pnpm. Python modules are importable packages at their module directories in a uv workspace, and their eval hook uses unittest through uv.
+
+- builtin-rust-cargo: The Rust recipe uses one Cargo package per Fireweed module. It reports
+integration tests with nextest and checks compile-time source ownership for the
+default features and host target.

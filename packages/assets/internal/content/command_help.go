@@ -69,9 +69,9 @@ Usage
 
 Options
   --recipe <recipe>       Required recipe selection. Built-ins are go,
-                          typescript-pnpm, and python-uv. Use none for a minimal
-                          setup with hooks, templates, and canaries left for
-                          you to configure. A local recipe directory path,
+                          typescript-pnpm, python-uv, and rust-cargo. Use none
+                          for a minimal setup with hooks, templates, and canaries
+                          left for you to configure. A local recipe directory path,
                           such as ./recipe or ../recipe, must contain
                           recipe.yaml and recipe.md. An optional files/
                           directory supplies project files to copy.

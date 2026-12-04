@@ -2,7 +2,7 @@
 bases:
     AST-004: f2792936
 module: assets
-phase: impl
+phase: applied
 run: 20261204T205739-c0fbdbd9cb40746252d88b8a
 ---
 
@@ -100,6 +100,47 @@ embedded `files/` directory. Update init help in
 `packages/assets/internal/content/command_help.go`. These paths are in the
 assets implementation zone and the existing public interface exposes both
 behaviors.
+
+Built the product with `GOCACHE=/tmp/fireweed-rebuild-cache go build -trimpath
+-o bin/fireweed .`. Both the product and the pinned controller reported
+Fireweed 0.3.0. The tools were Go 1.27.2, Git 2.56.1, rustc 1.96.1, Cargo
+1.96.1, cargo-nextest 0.9.150, and Python 3.12.9 on Apple Silicon macOS.
+The session's `RUSTUP_TOOLCHAIN=stable` selected the installed Rust 1.96.1.
+
+In the fresh acceptance repository `/tmp/fireweed-rust-cargo-acceptance.amO2Yh`,
+ran the following commands with `$product` set to the absolute path to the
+new `bin/fireweed`. Added `/target/` to `.gitignore` and described the fixture
+in `SYSTEM.md` before committing the setup.
+
+```sh
+git init -b main
+git -c user.name='Fireweed acceptance' -c user.email=acceptance@example.invalid \
+    commit --allow-empty -m 'Initialize acceptance repository'
+"$product" init --recipe rust-cargo --agent codex
+cargo generate-lockfile --offline
+git add .
+git -c user.name='Fireweed acceptance' -c user.email=acceptance@example.invalid \
+    commit -m 'Set up built-in rust-cargo recipe'
+"$product" doctor --no-agent
+"$product" modules --json
+git worktree list
+git --no-optional-locks status --short --branch
+"$product" coverage app
+```
+
+Doctor exited 0 with ten passing checks. The eval and boundaries baselines
+passed. Doctor detected `failing_eval`, `missing_id`, `undeclared`, and
+`internal_eval` and reported recovery after each removal. The module graph and
+`packages/` contained only `app`, the scratch worktree directory was empty, and
+the main checkout was clean at setup commit `dd12252`. Coverage for the default
+app exited 0.
+
+With `GOCACHE=/tmp/fireweed-rebuild-cache`, the pinned controller's
+`fireweed verify builtin-rust-cargo` reported `verify passed (impl)`.
+All 174 assets cases passed, including the Rust hook cases. Verify reported
+app budget warnings B02 for APP-103 and APP-104 and B03 for the app's
+eval-to-disposable line ratio.
+
 ## Audit
 
 No findings; checked AST-004, AST-079, AST-080, AST-081, AST-082, AST-083, AST-084
@@ -107,4 +148,5 @@ No findings; checked AST-004, AST-079, AST-080, AST-081, AST-082, AST-083, AST-0
 
 - evals 2026-12-04T21:04:09.217984Z agent=codex fireweed=0.3.0 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=170 failing=8 passing=162
 - audit 2026-12-04T21:04:31.044224Z agent=codex fireweed=0.3.0 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- impl 2026-12-04T21:39:17.272041Z agent=codex fireweed=0.3.0 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1509 failing=0 passing=1509
 
