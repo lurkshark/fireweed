@@ -186,7 +186,10 @@ init MUST store the worker command in agent.commands and set agent.default to it
 init MUST enable audit by default. When --audit-agent is supplied, it MUST accept the same presets and custom forms as --agent and set audit.agent to the alias of that command in agent.commands. Otherwise it MUST omit the audit selector so audit inherits the worker default.
 
 ### APP-055
-init MUST reject missing --recipe or --agent values, malformed options or extra positional arguments with corrective U01 and exit 2 before creating files; missing-input messages MUST list valid recipe and agent choices.
+init MUST reject missing --recipe or --agent values, malformed options or extra
+positional arguments with corrective U01 and exit 2 before creating files.
+Missing-input messages MUST list valid recipe and agent choices, including the
+rust-cargo recipe.
 
 ### APP-056
 init MUST return U02 and exit 2 for an unknown recipe name, C03 for unreadable or malformed local recipe documents, and C12 for invalid local recipe metadata types, without creating setup files.
