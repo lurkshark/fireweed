@@ -2,6 +2,8 @@
 bases:
     APP-055: 4e748363
 module: app
+phase: audit
+run: 20261204T213927-e3e6538e1d6e47da9106ecb6
 ---
 
 ## Motivation
@@ -35,3 +37,13 @@ the new choice and retain its checks for U01, exit 2, and absence of setup files
 The generic built-in init path already works for the new bundle. Include
 rust-cargo in the existing built-in init CLI fixture so it also exercises
 normal name-based selection independently of the missing-input case.
+
+The focused APP-055 eval failed because both plain and JSON missing-input
+diagnostics omitted `rust-cargo`. The named built-in selection case passed.
+`fireweed verify list-rust-cargo-in-init-errors` accepted the fail-first
+evidence in the evals phase. The diagnostic is defined by `initUsage` in
+the implementation-writable `packages/app/internal/entry/entry.go`.
+## Provenance
+
+- evals 2026-12-04T21:49:26.280768Z agent=codex fireweed=0.3.0 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=416 failing=4 passing=412
+

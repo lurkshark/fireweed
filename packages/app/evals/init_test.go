@@ -479,13 +479,6 @@ func Test_APP_055_APP_056_APP_061_InitUsageAndRecipeErrors(t *testing.T) {
 			if status != 2 || !strings.HasPrefix(strings.TrimSpace(stdout+stderr), tc.code+":") || !corrective(stdout+stderr) {
 				t.Errorf("status=%d output=%q; want corrective %s", status, stdout+stderr, tc.code)
 			}
-			if tc.choices {
-				for _, choice := range []string{"go", "none", "codex", "claude"} {
-					if !strings.Contains(stdout+stderr, choice) {
-						t.Errorf("APP-055 missing-input diagnostic lacks %q: %q", choice, stdout+stderr)
-					}
-				}
-			}
 			assertNoInitConfig(t, root)
 			for _, name := range []string{"SYSTEM.md", "AGENTS.md", ".gitignore", ".fireweed", "packages/app"} {
 				if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
@@ -497,7 +490,17 @@ func Test_APP_055_APP_056_APP_061_InitUsageAndRecipeErrors(t *testing.T) {
 			if jsonStatus != 2 || jsonErr != "" {
 				t.Errorf("APP-061 JSON status=%d stderr=%q", jsonStatus, jsonErr)
 			}
-			assertFailedJSON(t, jsonOut, tc.code)
+			jsonMessage := assertFailedJSON(t, jsonOut, tc.code)
+			if tc.choices {
+				for _, choice := range []string{"go", "rust-cargo", "none", "codex", "claude"} {
+					pattern := regexp.MustCompile(`(?:^|[^[:alnum:]_-])` + regexp.QuoteMeta(choice) + `(?:$|[^[:alnum:]_-])`)
+					for _, message := range []string{stdout + stderr, jsonMessage} {
+						if !pattern.MatchString(message) {
+							t.Errorf("APP-055 missing-input diagnostic lacks %q: %q", choice, message)
+						}
+					}
+				}
+			}
 		})
 	}
 }
@@ -532,7 +535,7 @@ func Test_APP_057_APP_058_InitConflicts(t *testing.T) {
 
 func Test_APP_061_APP_161_BuiltinInitJSONSuccess(t *testing.T) {
 	bin := buildAppBinary(t)
-	for _, name := range []string{"go", "typescript-pnpm", "python-uv"} {
+	for _, name := range []string{"go", "typescript-pnpm", "python-uv", "rust-cargo"} {
 		t.Run(name, func(t *testing.T) {
 			recipe, err := assets.BuiltinRecipe(name)
 			if err != nil {
