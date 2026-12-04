@@ -1,0 +1,87 @@
+---
+bases:
+    AST-004: f2792936
+module: assets
+---
+
+## Motivation
+
+Rust projects can use the proven local Cargo recipe, but users must obtain it
+separately. Ship it with Fireweed so a new Rust project can choose it by name
+and prove its hooks with Doctor. The design's language support section calls
+out Cargo crates as a natural Fireweed module boundary.
+
+## Interface
+
+Use the existing Recipe model and BuiltinRecipe entry point. Publish the name
+in init help and copy the embedded project-relative payload through normal init.
+
+## Added
+
+### new:rust-cargo-bundle
+The rust-cargo recipe MUST provide a Cargo workspace and module templates, zoned
+as a retained library interface, integration evals, and disposable implementation.
+It MUST supply setup, eval, and boundaries hooks, protect its glue, and permit
+workers to update the workspace Cargo.lock.
+
+### new:rust-cargo-instructions
+The rust-cargo instructions MUST explain toolchain prerequisites and scratch
+setup, naming spec-linked integration evals, and adding a disposable stub behind
+a retained signature.
+
+### new:rust-cargo-init-help
+CommandHelp for init MUST list rust-cargo as a built-in recipe.
+
+### new:rust-cargo-eval
+The Rust eval hook MUST run the requested crate's integration tests and write
+JUnit testcase names, classnames, results including ignored tests, and durations
+to the requested report path. It MUST preserve test failure exit status.
+
+### new:rust-cargo-boundaries
+The project-wide Rust boundaries hook MUST read FIREWEED_BIN modules --json and
+report Cargo path dependencies on undeclared Fireweed modules. It MUST report
+integration evals that compile source outside their own tests directory, and
+prefix each violation with its Fireweed module name.
+
+### new:rust-cargo-canaries
+The Rust bundle MUST supply version-1 Doctor canaries for a covered baseline,
+an undeclared module dependency, an eval that reaches past the retained
+interface, a failing spec-linked eval, and an unmapped eval. Each nonbaseline
+canary MUST trigger its corresponding check, which MUST recover after removal.
+
+## Modified
+
+### AST-004
+BuiltinRecipe MUST return the embedded recipes for go, typescript-pnpm, python-uv
+and rust-cargo and reject unknown names.
+
+## Removed
+
+## Decisions
+
+The Rust recipe uses one Cargo package per Fireweed module. It reports
+integration tests with nextest and checks compile-time source ownership for the
+default features and host target.
+
+## Notes
+
+Port the owner-approved local recipe bundle as the starting point. Its source
+directory is provided to the implementation worker through
+`FIREWEED_RUST_CARGO_PROTOTYPE`. Keep one embedded copy. Use public assets evals
+for the bundle and representative hook checks, with a genuine fail-first run
+and normal separate audit. Rust-dependent evals may skip when their documented
+prerequisites are absent. The acceptance run below may not skip.
+
+Acceptance gate before completing implementation:
+
+1. Build the new product binary with the prescribed Go cache. Keep using the
+   pinned controller to drive lifecycle and Verify.
+2. Create a fresh Git repository with an initial main branch. Run the new
+   product's `fireweed init --recipe rust-cargo --agent codex` with the default
+   app, follow the printed setup instructions, and commit the setup in that
+   scratch repository.
+3. Run that same product's `fireweed doctor --no-agent` in the scratch
+   repository. Require both baselines, all four canaries and their recoveries.
+   Confirm Doctor leaves no canary modules behind. Record the actual commands,
+   tool versions, and result here in Notes. The prior local-recipe proof is
+   source material for this change and the built-in must pass independently.
