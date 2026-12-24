@@ -1,6 +1,10 @@
 ---
+eval_fix:
+    - APP-053
+    - APP-054
 module: app
-eval_fix: [APP-053, APP-054]
+phase: audit
+run: 20261224T071600-3d3ea989ee2cc99be3924183
 ---
 
 ## Motivation
@@ -29,3 +33,7 @@ rejecting missing, conflicting or unrelated commands. Retain exact custom
 templates, Claude argv, audit enablement, inheritance, selectors and all
 unrelated checks. The existing implementation must pass before the preset
 changes.
+## Provenance
+
+- evals 2026-12-24T07:22:58.087896893Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=416 failing=0 passing=416
+

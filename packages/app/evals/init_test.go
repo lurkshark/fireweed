@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,6 +37,7 @@ type initConfig struct {
 	Agent          struct {
 		Default  string         `yaml:"default"`
 		Commands map[string]any `yaml:"commands"`
+		Stdin    []string       `yaml:"stdin"`
 	} `yaml:"agent"`
 	Audit map[string]any `yaml:"audit"`
 }
@@ -59,17 +61,47 @@ func readInitConfig(t *testing.T, root string) initConfig {
 	return config
 }
 
-var (
-	initCodexCommand  = []any{"codex", "exec", "{prompt}"}
-	initClaudeCommand = []any{"claude", "-p", "{prompt}", "--permission-mode", "acceptEdits"}
-)
+const initCodexPreset = "codex"
+
+var initClaudeCommand = []any{"claude", "-p", "{prompt}", "--permission-mode", "acceptEdits"}
+
+func hasInitCodexPromptRoute(command any, stdin bool) bool {
+	argv, ok := command.([]any)
+	if !ok || len(argv) < 3 || argv[0] != "codex" || argv[1] != "exec" {
+		return false
+	}
+	for _, value := range argv[2 : len(argv)-1] {
+		arg, ok := value.(string)
+		if !ok || arg == "-" || strings.Contains(arg, "{prompt}") || strings.Contains(arg, "{prompt_file}") {
+			return false
+		}
+	}
+	if stdin {
+		return argv[len(argv)-1] == "-"
+	}
+	return argv[len(argv)-1] == "{prompt}"
+}
+
+func assertInitSelectedCommand(t *testing.T, config initConfig, field string, selector any, want any) {
+	t.Helper()
+	alias, _ := selector.(string)
+	got, registered := config.Agent.Commands[alias]
+	if strings.TrimSpace(alias) == "" || !registered {
+		t.Errorf("%s %#v must select an alias in agent.commands", field, selector)
+		return
+	}
+	if want == initCodexPreset {
+		if !hasInitCodexPromptRoute(got, slices.Contains(config.Agent.Stdin, alias)) {
+			t.Errorf("%s %q resolves to %#v with agent.stdin=%v; want codex exec argv with an inline {prompt} or a final - for a stdin alias", field, alias, got, config.Agent.Stdin)
+		}
+	} else if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s %q resolves in agent.commands to %#v; want %#v", field, alias, got, want)
+	}
+}
 
 func assertInitWorkerCommand(t *testing.T, config initConfig, want any) {
 	t.Helper()
-	alias := config.Agent.Default
-	if got := config.Agent.Commands[alias]; alias == "" || !reflect.DeepEqual(got, want) {
-		t.Errorf("APP-053 agent.default %q resolves in agent.commands to %#v; want %#v", alias, got, want)
-	}
+	assertInitSelectedCommand(t, config, "APP-053 agent.default", config.Agent.Default, want)
 }
 
 func assertInitAuditCommand(t *testing.T, config initConfig, want any) {
@@ -84,10 +116,7 @@ func assertInitAuditCommand(t *testing.T, config initConfig, want any) {
 		}
 		return
 	}
-	alias, _ := selector.(string)
-	if got := config.Agent.Commands[alias]; alias == "" || !reflect.DeepEqual(got, want) {
-		t.Errorf("APP-054 audit.agent %#v resolves in agent.commands to %#v; want %#v", selector, got, want)
-	}
+	assertInitSelectedCommand(t, config, "APP-054 audit.agent", selector, want)
 }
 
 func assertInitOutput(t *testing.T, status int, stdout, stderr, instructions string) {
@@ -251,7 +280,7 @@ func Test_APP_041_APP_042_APP_043_APP_044_APP_045_APP_046_APP_050_APP_053_APP_05
 	if _, err := os.Stat(filepath.Join(root, "packages/app/api.go.tmpl")); !os.IsNotExist(err) {
 		t.Errorf("APP-050 left template filename: %v", err)
 	}
-	assertInitWorkerCommand(t, config, initCodexCommand)
+	assertInitWorkerCommand(t, config, initCodexPreset)
 	assertInitAuditCommand(t, config, nil)
 	if ignore := readInitFile(t, root, ".gitignore"); !strings.Contains(ignore, "custom-entry") || !strings.Contains(ignore, ".fireweed/runs/") {
 		t.Errorf("APP-059 .gitignore = %q", ignore)
@@ -309,7 +338,7 @@ func Test_APP_043_APP_044_APP_047_APP_051_APP_053_APP_054_APP_161_NoneInit(t *te
 		t.Errorf("APP-051 --no-app created module: %v", err)
 	}
 	assertInitWorkerCommand(t, config, initClaudeCommand)
-	assertInitAuditCommand(t, config, initCodexCommand)
+	assertInitAuditCommand(t, config, initCodexPreset)
 	if system := readInitFile(t, root, "SYSTEM.md"); strings.TrimSpace(system) == "" {
 		t.Error("APP-043 missing editable SYSTEM.md scaffold")
 	}
@@ -390,7 +419,7 @@ func Test_APP_053_APP_054_InitAuditCommandForms(t *testing.T) {
 				return
 			}
 			config := readInitConfig(t, root)
-			assertInitWorkerCommand(t, config, initCodexCommand)
+			assertInitWorkerCommand(t, config, initCodexPreset)
 			assertInitAuditCommand(t, config, tc.want)
 			if _, err := os.Stat(filepath.Join(root, "FILE_AUDITOR_RAN")); !os.IsNotExist(err) {
 				t.Errorf("init executed audit command: %v", err)
