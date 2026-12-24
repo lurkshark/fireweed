@@ -43,6 +43,11 @@ func Done(ctx context.Context, request Request) (Result, error) {
 	return lifecycle.Done(ctx, request)
 }
 
+// AuditScope returns the required pass IDs and the IDs open for findings in a held audit.
+func AuditScope(root, change string) (requiredIDs, findingIDs []string, err error) {
+	return lifecycle.AuditScope(root, change)
+}
+
 // ApplyAuditEdit imports an Audit section edit into the original change body.
 func ApplyAuditEdit(original, submitted string) (string, error) {
 	return lifecycle.ApplyAuditEdit(original, submitted)
