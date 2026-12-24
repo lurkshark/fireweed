@@ -1,6 +1,12 @@
 ---
+eval_fix:
+    - FLOW-034
+    - FLOW-036
+    - FLOW-041
+    - FLOW-046
 module: workflow
-eval_fix: [FLOW-034, FLOW-036, FLOW-041, FLOW-046]
+phase: audit
+run: 20261224T223622-8df6c1fa222ac2075505f61d
 ---
 
 ## Motivation
@@ -28,3 +34,7 @@ line survives and commits a return to evals. Use a separate complete pass to
 prove advancement and phase-base movement. Retain incomplete pass rejection
 and inspect the committed Audit in each successful case. Keep the current
 implementation green.
+## Provenance
+
+- evals 2026-12-24T22:39:12.405542544Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=231 failing=0 passing=231
+
