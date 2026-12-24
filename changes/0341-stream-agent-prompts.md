@@ -1,5 +1,7 @@
 ---
 module: runner
+phase: audit
+run: 20261224T055407-d1102cb0a7b1fafa6d66f3e0
 ---
 
 ## Motivation
@@ -17,19 +19,19 @@ stdin. Keep InvokeAgent callers and explicit Drill selection working.
 
 ## Added
 
-### new:stream-prompt
+### RUN-079
 For a profile selecting stdin, InvokeAgent and Drill MUST deliver the exact
 prompt bytes followed by EOF through the wrapped command’s stdin. They MUST
 keep prompt data out of argv, environment and temporary files. Other
 profiles MUST retain existing command, wrapper and placeholder behavior.
 
-### new:stream-stop
+### RUN-080
 With a large stdin prompt, InvokeAgent MUST return on early reader exit,
 timeout or cancellation without waiting for remaining input to drain. It
 MUST preserve exit status, captured output and the process failure or
 cancellation cause without including prompt text in error diagnostics.
 
-### new:oversized-launch
+### RUN-081
 InvokeAgent MUST report transport and prompt byte count even on failure. For
 an argument-size launch failure it MUST identify the phase, transport and
 byte count and suggest a working stdin or prompt_file configuration,
@@ -51,3 +53,21 @@ fixtures. Check no
 leftover prompt files. Force an OS size error with a legacy inline argument
 and assert Next retains its claim, work and run under RUN-015. Exercise an
 explicit drill alias different from the default.
+
+The focused runner evals compiled and failed against the current behavior.
+RUN-079's wrapped byte comparison and explicit drill reader received empty
+stdin. RUN-080's readers could not verify the prefix before early close,
+nonzero exit, cancellation or timeout. RUN-081 received the OS argument-size
+cause, but the invocation result omitted transport and byte count and the
+diagnostic omitted recovery guidance. The Next fixture retained its claim,
+run, assigned ID and staged work.
+
+The existing shell, argv, wrapper and prompt-file evals cover legacy
+substitution behavior. The new result fields are declared in the interface.
+Implement transport, cancellation and launch diagnostics in
+`packages/runner/internal/invoke/agent.go` and carry the selected profile from
+`packages/runner/internal/drill/drill.go` for explicit drills.
+## Provenance
+
+- evals 2026-12-24T06:03:44.692165959Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=239 failing=17 passing=222
+
