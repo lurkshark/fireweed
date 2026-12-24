@@ -1,6 +1,6 @@
 ---
 module: contracts
-phase: audit
+phase: impl
 run: 20261224T214016-57005179c34fa44015f3a8de
 ---
 
@@ -63,7 +63,11 @@ CON-021 on a complete finding and the typed missing-explanation error, and
 CON-022 on rendering a pass and findings. The disposable
 `packages/contracts/internal/primitives/audit.go` contains both stubs for
 implementation to replace through the retained public facade.
+## Audit
+
+No findings; checked CON-020, CON-021, CON-022
 ## Provenance
 
 - evals 2026-12-24T21:43:50.17229701Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=109 failing=19 passing=90
+- audit 2026-12-24T21:44:06.713133857Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
