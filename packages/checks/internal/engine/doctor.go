@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -817,26 +818,6 @@ func agentArgs(command any, values map[string]string) ([]string, error) {
 
 var agentPlaceholder = regexp.MustCompile(`\{(?:prompt|prompt_file|git_common_dir)\}`)
 
-func agentUsesPromptFile(command any) bool {
-	switch v := command.(type) {
-	case string:
-		return strings.Contains(v, "{prompt_file}")
-	case []string:
-		for _, arg := range v {
-			if strings.Contains(arg, "{prompt_file}") {
-				return true
-			}
-		}
-	case []any:
-		for _, arg := range v {
-			if s, ok := arg.(string); ok && strings.Contains(s, "{prompt_file}") {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 func (d *doctorState) probeAgents(projectRoot, common string) {
 	projectRoot, err := filepath.Abs(projectRoot)
 	if err != nil {
@@ -856,66 +837,39 @@ func (d *doctorState) probeAgents(projectRoot, common string) {
 	config := d.snapshot.Config
 	wrap := mapValue(config, "agent")["wrap"]
 	for _, role := range []string{"worker", "audit"} {
-		command, usesWorkerDefault, err := project.ResolveAgentCommand(config, role, "")
+		profile, err := project.ResolveAgentProfile(config, role, "")
 		if err != nil {
 			detail := fmt.Sprintf("%s agent selection: %v", role, err)
 			d.check(role, "", false, detail)
 			d.issue("C15", detail, "", false)
 			continue
 		}
-		if usesWorkerDefault {
+		if profile.UsesWorkerDefault {
 			d.issue("C15", "audit inherits agent.default; shared-command blind spot", "", true)
 		}
-		d.probeAgent(role, command, wrap, common, logDir)
+		digest, transportErr := d.probePromptTransport(profile, wrap, common)
+		shortErr := d.probeAgent(role, profile, wrap, common, logDir)
+		d.reportPromptTransport(role, profile.Transport, digest, transportErr, errors.Is(shortErr, syscall.E2BIG))
 	}
 }
-func (d *doctorState) probeAgent(name string, command, wrap any, common, logDir string) {
-	prompt := "Reply with exactly " + doctorReply
-	values := map[string]string{"prompt": prompt, "git_common_dir": common}
-	display := fmt.Sprint(command)
-	if agentUsesPromptFile(command) || agentUsesPromptFile(wrap) {
-		file, err := os.CreateTemp("", "fireweed-doctor-prompt-")
-		if err != nil {
-			d.check(name, "", false, err.Error())
-			d.issue("C15", name+" command "+display+": "+err.Error(), "", false)
-			return
-		}
-		defer os.Remove(file.Name())
-		path, pathErr := filepath.Abs(file.Name())
-		_, writeErr := io.WriteString(file, prompt)
-		closeErr := file.Close()
-		if err := errors.Join(pathErr, writeErr, closeErr); err != nil {
-			d.check(name, "", false, err.Error())
-			d.issue("C15", name+" command "+display+": "+err.Error(), "", false)
-			return
-		}
-		values["prompt_file"] = path
-	}
-	args, err := agentArgs(command, values)
-	if err == nil && wrap != nil {
-		var prefix []string
-		prefix, err = agentArgs(wrap, values)
-		if err == nil {
-			args = append(prefix, args...)
-		}
-	}
+
+func (d *doctorState) probeAgent(name string, profile project.AgentProfile, wrap any, common, logDir string) error {
+	probe, err := d.prepareAgentProbe(profile, wrap, common, "Reply with exactly "+doctorReply)
+	display := fmt.Sprint(profile.Command)
 	if err != nil {
 		d.check(name, "", false, err.Error())
 		d.issue("C15", name+" command "+display+": "+err.Error(), "", false)
-		return
+		return err
 	}
+	defer probe.cleanup()
 	logPath := filepath.Join(logDir, "doctor-"+name+"-1.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
 		d.check(name, "", false, "agent log: "+err.Error())
 		d.issue("C15", name+" agent log: "+err.Error(), "", false)
-		return
+		return err
 	}
-	timeout := d.req.Timeout
-	if timeout <= 0 {
-		timeout = 3 * time.Minute
-	}
-	p, e := gitstore.Run(d.ctx, gitstore.Request{Args: args, Dir: d.root, Timeout: timeout})
+	p, e := gitstore.Run(d.ctx, probe.request)
 	logErr := errors.Join(writeDoctorProbeLog(logFile, p.Stdout, p.Stderr), logFile.Close())
 	detailLog := "; log: " + logPath
 	ok := e == nil && p.ExitCode == 0 && strings.Contains(p.Stdout+p.Stderr, doctorReply)
@@ -928,7 +882,7 @@ func (d *doctorState) probeAgent(name string, command, wrap any, common, logDir 
 			detail += "; log error: " + logErr.Error()
 		}
 		d.check(name, "", logErr == nil, detail)
-		return
+		return nil
 	}
 	d.check(name, "", false, fmt.Sprintf("exit %d: %v%s", p.ExitCode, e, detailLog))
 	tail := finalLines(20, p.Stdout, p.Stderr)
@@ -940,6 +894,7 @@ func (d *doctorState) probeAgent(name string, command, wrap any, common, logDir 
 		}
 	}
 	d.issue("C15", fmt.Sprintf("%s %s: %s; exit %d; %v\n%s", name, kind, display, p.ExitCode, e, tail), "", false)
+	return e
 }
 func writeDoctorProbeLog(file *os.File, stdout, stderr string) error {
 	if _, err := fmt.Fprintf(file, "stdout %d bytes\n", len(stdout)); err != nil {

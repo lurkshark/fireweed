@@ -287,6 +287,24 @@ diagnostic MUST identify the global hook or module override and include the end 
 its stderr, if present, up to 4,096 bytes of valid UTF-8. The diagnostic MUST mark
 any truncation of the excerpt.
 
+### CHK-087
+With agent checks enabled, Doctor MUST exercise each selected prompt
+delivery with a 2 MiB synthetic payload and a local byte-checking receiver
+in place of the wrapper and agent. It MUST report role, transport, bytes and
+outcome separately from the real probe, marking commands without a prompt
+route untested. NoAgent MUST skip this check.
+
+### CHK-088
+Doctor MUST supply the exact fixed-reply prompt on stdin for stdin aliases
+through the configured wrapper. It MUST keep one real short invocation per
+resolved role and preserve legacy substitutions and inheritance warnings.
+
+### CHK-089
+A failed offline transport check MUST produce C15 naming a remedy without
+payload contents. An inline argument-size failure MUST be a warning when
+only the synthetic input is oversized. Invalid selected transport settings
+MUST fail the affected probe before launching its command.
+
 ## Decisions
 
 [0071-doctor-probes] Doctor requests the literal reply FIREWEED_DOCTOR_OK; limit_patterns match
@@ -297,3 +315,7 @@ embedded_base containing the hexadecimal SHA-256 of the embedded playbook text.
 phase assignment; combined merge diffs still enforce append-only files.
 Squashed entries identify the change's repository-relative after-path; ordinary
 non-merge phase transitions compare the sole parent.
+
+- probe-large-prompt-transport: Doctor repeats the UTF-8 string `λЖϟӜ` to form the 2 MiB synthetic payload.
+A passing transport check includes the hexadecimal SHA-256 digest of the
+bytes the local receiver read and checked.
