@@ -1,5 +1,7 @@
 ---
 module: project
+phase: audit
+run: 20261224T021258-5bfbeb2d322f150e7fd7a6fc
 ---
 
 ## Motivation
@@ -17,14 +19,14 @@ ResolveAgentCommand for existing callers.
 
 ## Added
 
-### new:stdin-aliases
+### PRJ-091
 ResolveAgentProfile MUST follow ResolveAgentCommand selection and error
 rules, selecting stdin exactly for aliases listed in agent.stdin. Otherwise
 it MUST classify command and wrapper placeholders together as inline
 ({prompt}), file ({prompt_file}), both, or none, without inferring intent
 from command names or trailing dashes.
 
-### new:transport-conflict
+### PRJ-092
 ResolveAgentProfile MUST reject a present agent.stdin other than a list of
 registered alias strings with C01 naming the setting. For a selected stdin
 alias it MUST reject either prompt placeholder in the command or agent.wrap
@@ -62,3 +64,17 @@ Use identical commands behind distinct aliases, explicit drill selection,
 inherited and explicit auditors and an omitted list. Check shell and argv
 forms, wrapper-only placeholders, unknown aliases and an unrelated invalid
 worker default with a valid explicit auditor.
+
+`fireweed verify resolve-prompt-transport` passed in the evals phase. The
+PRJ-091 evals received an empty alias and transport from the stub. The
+PRJ-092 evals received success for invalid `agent.stdin` lists and placeholder
+conflicts where they expected C01. The earlier project evals passed separately.
+
+Both specs can be implemented in the disposable stub at
+`packages/project/internal/fixture/agent_profile.go`. The existing selection
+rules are in `packages/project/internal/fixture/agent_command.go`, which is
+also implementation-writable.
+## Provenance
+
+- evals 2026-12-24T05:34:08.084568716Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=352 failing=19 passing=333
+

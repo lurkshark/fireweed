@@ -13,6 +13,16 @@ type Change = model.Change
 type SpecHistoryEntry = model.SpecHistoryEntry
 type StaleSpec = model.StaleSpec
 type Diagnostic = model.Diagnostic
+type AgentProfile = model.AgentProfile
+type PromptTransport = model.PromptTransport
+
+const (
+	PromptStdin  = model.PromptStdin
+	PromptInline = model.PromptInline
+	PromptFile   = model.PromptFile
+	PromptBoth   = model.PromptBoth
+	PromptNone   = model.PromptNone
+)
 
 func Load(root string) (Snapshot, error) { return fixture.Load(root) }
 
@@ -23,6 +33,11 @@ func CheckCompatibility(config map[string]any) error { return fixture.CheckCompa
 // ResolveAgentCommand selects an agent command and reports audit inheritance.
 func ResolveAgentCommand(config map[string]any, role, alias string) (command any, usesWorkerDefault bool, err error) {
 	return fixture.ResolveAgentCommand(config, role, alias)
+}
+
+// ResolveAgentProfile selects an agent and reports its prompt transport.
+func ResolveAgentProfile(config map[string]any, role, alias string) (AgentProfile, error) {
+	return fixture.ResolveAgentProfile(config, role, alias)
 }
 
 func ValidateGraph(modules []Module) error { return fixture.ValidateGraph(modules) }
