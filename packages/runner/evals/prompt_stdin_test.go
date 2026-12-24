@@ -249,7 +249,7 @@ func Test_RUN_081_ResultReportsProfileTransportAndByteCount(t *testing.T) {
 	} {
 		t.Run(string(tc.transport), func(t *testing.T) {
 			snap := agentFixture(t)
-			command := "/bin/true"
+			command := "true"
 			if tc.missing {
 				command = filepath.Join(snap.Root, "missing-agent")
 			}
@@ -308,7 +308,7 @@ func assertArgumentSizeFailure(t *testing.T, err error, phase, prompt string) {
 
 func Test_RUN_081_OversizedInlineArgumentReportsSafeRecovery(t *testing.T) {
 	snap := agentFixture(t)
-	configureFixtureAgents(snap, []any{"/bin/true", "{prompt}", "fixture-inline-tail"}, nil)
+	configureFixtureAgents(snap, []any{"true", "{prompt}", "fixture-inline-tail"}, nil)
 	req := request(snap, "worker", largeAgentPrompt())
 	req.Phase = "sized-launch-phase"
 	req.Timeout = 3 * time.Second

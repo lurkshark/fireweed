@@ -1,6 +1,9 @@
 ---
+eval_fix:
+    - RUN-081
 module: runner
-eval_fix: [RUN-081]
+phase: audit
+run: 20261224T180212-3a5a55726b7deeeeb872dfdc
 ---
 
 ## Motivation
@@ -25,3 +28,7 @@ the OS argument-size limit. SYSTEM.md requires macOS and Linux support.
 Resolve `true` through PATH in both fixtures. Keep the deliberately missing
 agent case and all assertions on transport, byte count, launch cause, recovery
 guidance and prompt redaction.
+## Provenance
+
+- evals 2026-12-24T18:05:44.278749903Z agent=manual fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=239 failing=0 passing=239
+
