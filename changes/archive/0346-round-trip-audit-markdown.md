@@ -1,6 +1,6 @@
 ---
 module: contracts
-phase: impl
+phase: applied
 run: 20261224T214016-57005179c34fa44015f3a8de
 ---
 
@@ -70,4 +70,5 @@ No findings; checked CON-020, CON-021, CON-022
 
 - evals 2026-12-24T21:43:50.17229701Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=109 failing=19 passing=90
 - audit 2026-12-24T21:44:06.713133857Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- impl 2026-12-24T22:08:00.127210598Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1703 failing=0 passing=1703
 
