@@ -1,4 +1,5 @@
 ---
+blocked: 'audit verification failed after 2 attempts: malformed audit submission: - CHK-087: "With agent checks enabled, Doctor MUST exercise each selected prompt delivery with a 2 MiB synthetic payload and a local byte-checking receiver in place of the wrapper and agent." No assertion verifies that the local receiver received and checked the 2 MiB payload.'
 module: checks
 phase: audit
 run: 20261224T062512-f554b8d85909fffe2676eabb
