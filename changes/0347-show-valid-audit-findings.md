@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: audit
+phase: impl
 run: 20261224T220811-021dddca79790a7fa237f312
 ---
 
@@ -53,4 +53,8 @@ contracts.
 ## Provenance
 
 - evals 2026-12-24T22:12:48.742773764Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=180 failing=3 passing=177
+- audit 2026-12-24T22:13:02.357096729Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked AST-086, AST-087
