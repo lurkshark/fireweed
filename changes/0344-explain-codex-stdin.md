@@ -1,5 +1,7 @@
 ---
 module: assets
+phase: audit
+run: 20261224T072956-3aae2ec32ca073694f204cb6
 ---
 
 ## Motivation
@@ -12,7 +14,7 @@ migration that leaves their flags, aliases and other commands intact.
 
 ## Added
 
-### new:codex-migration
+### AST-085
 CommandHelp for init MUST show the generated Codex stdin preset and a
 migration replacing the inline prompt argument with a final dash and listing
 its alias under agent.stdin. It MUST explain worker and auditor selection,
@@ -30,3 +32,14 @@ argv and prompt_file templates.
 Check the example against the alias mapping and include the agent-enabled
 doctor check. Explain that migration is explicit and that stdin aliases
 cannot use prompt placeholders in the wrapper.
+
+The three AST-085 evals fail on the current init help for missing preset,
+migration, and agent configuration guidance. `fireweed verify explain-codex-stdin`
+passed the evals gate with the repository toolchain. Existing TypeScript recipe
+evals also reported Node `spawnSync` failures with `EPERM` in this environment.
+The implementation can update the init page in the disposable file
+`packages/assets/internal/content/command_help.go`.
+## Provenance
+
+- evals 2026-12-24T07:35:49.912549366Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=177 failing=3 passing=174
+
