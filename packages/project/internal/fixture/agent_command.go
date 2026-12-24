@@ -5,13 +5,19 @@ import (
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/project/internal/source"
+	"github.com/lurkshark/fireweed/packages/project/model"
 )
 
 func ResolveAgentCommand(config map[string]any, role, alias string) (any, bool, error) {
 	agent, _ := config["agent"].(map[string]any)
+	profile, err := selectAgentCommand(config, agent, role, alias)
+	return profile.Command, profile.UsesWorkerDefault, err
+}
+
+func selectAgentCommand(config, agent map[string]any, role, alias string) (model.AgentProfile, error) {
 	if role != "audit" && alias != "" {
 		command, err := namedAgentCommand(agent, alias, "")
-		return command, false, err
+		return model.AgentProfile{Alias: alias, Command: command}, err
 	}
 
 	setting, reference := "agent.default", agent["default"]
@@ -19,7 +25,7 @@ func ResolveAgentCommand(config map[string]any, role, alias string) (any, bool, 
 		if raw, present := config["audit"]; present {
 			audit, ok := raw.(map[string]any)
 			if !ok {
-				return nil, false, source.Failure("C01", "audit", fmt.Errorf("audit must be a mapping to resolve audit.agent"))
+				return model.AgentProfile{}, source.Failure("C01", "audit", fmt.Errorf("audit must be a mapping to resolve audit.agent"))
 			}
 			if value, configured := audit["agent"]; configured {
 				setting, reference = "audit.agent", value
@@ -28,10 +34,14 @@ func ResolveAgentCommand(config map[string]any, role, alias string) (any, bool, 
 	}
 	alias, ok := reference.(string)
 	if !ok || alias == "" {
-		return nil, false, source.Failure("C01", setting, fmt.Errorf("%s must name an agent command with a nonempty string", setting))
+		return model.AgentProfile{}, source.Failure("C01", setting, fmt.Errorf("%s must name an agent command with a nonempty string", setting))
 	}
 	command, err := namedAgentCommand(agent, alias, setting)
-	return command, err == nil && role == "audit" && setting == "agent.default", err
+	return model.AgentProfile{
+		Alias:             alias,
+		Command:           command,
+		UsesWorkerDefault: err == nil && role == "audit" && setting == "agent.default",
+	}, err
 }
 
 func namedAgentCommand(agent map[string]any, alias, setting string) (any, error) {

@@ -327,6 +327,19 @@ identify the repository-relative SPEC.md path.
 If `fireweed.yaml` contains malformed YAML, `Queue` MUST return an error whose
 `contracts.ErrorCode` is `C01`, even when the `changes/` directory is absent.
 
+### PRJ-091
+ResolveAgentProfile MUST follow ResolveAgentCommand selection and error
+rules, selecting stdin exactly for aliases listed in agent.stdin. Otherwise
+it MUST classify command and wrapper placeholders together as inline
+({prompt}), file ({prompt_file}), both, or none, without inferring intent
+from command names or trailing dashes.
+
+### PRJ-092
+ResolveAgentProfile MUST reject a present agent.stdin other than a list of
+registered alias strings with C01 naming the setting. For a selected stdin
+alias it MUST reject either prompt placeholder in the command or agent.wrap
+before launch, identifying the conflict with C01.
+
 ## Decisions
 
 [0126-spec-history-query] History reads the project's current archive files, as the archive-backed show
