@@ -2,6 +2,7 @@ package evals_test
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -12,7 +13,10 @@ import (
 	"github.com/lurkshark/fireweed/packages/project"
 )
 
-const doctorTransportBytes = 2 << 20
+const (
+	doctorTransportBytes   = 2 << 20
+	doctorTransportPattern = "λЖϟӜ"
+)
 
 func doctorTransportChecks(report checks.DoctorReport) []checks.DoctorCheck {
 	var found []checks.DoctorCheck
@@ -44,9 +48,26 @@ func expectDoctorTransport(t *testing.T, report checks.DoctorReport, role string
 		} else if !routeWord.MatchString(detail) || !size.MatchString(detail) || check.Passed != passed {
 			t.Errorf("%s transport check must report %s, %d bytes, and Passed=%t", role, transport, doctorTransportBytes, passed)
 		}
+		if passed {
+			payload := strings.Repeat(doctorTransportPattern, doctorTransportBytes/len(doctorTransportPattern))
+			want := fmt.Sprintf("%x", sha256.Sum256([]byte(payload)))
+			if !strings.Contains(strings.ToLower(check.Detail), want) {
+				t.Errorf("%s %s transport result lacks the receiver checksum for the complete %d-byte payload", role, transport, doctorTransportBytes)
+			}
+		}
 	}
 	if matches != 1 {
 		t.Errorf("%s has %d named transport checks, want one", role, matches)
+	}
+}
+
+func expectDoctorTransportPayloadRedacted(t *testing.T, report checks.DoctorReport) {
+	t.Helper()
+	escaped := regexp.MustCompile(`(?i)\\u(?:03bb|0416|03df|04dc)`)
+	for _, diagnostic := range report.Diagnostics {
+		if diagnostic.Code == "C15" && (strings.ContainsAny(diagnostic.Message, doctorTransportPattern) || escaped.MatchString(diagnostic.Message)) {
+			t.Error("C15 discloses part of the synthetic transport payload")
+		}
 	}
 }
 
@@ -151,14 +172,12 @@ printf 'FIREWEED_DOCTOR_OK\n'
 	if doctorErrors(report) {
 		t.Error("the synthetic inline size failure must have warning severity when the short probe passes")
 	}
+	expectDoctorTransportPayloadRedacted(t, report)
 	remedy := regexp.MustCompile(`(?i)\b(?:use|switch|replace|configure|choose|prefer|move|try)\b`)
 	warned := false
 	for _, d := range report.Diagnostics {
 		if d.Code != "C15" || !d.Warning || !strings.Contains(strings.ToLower(d.Message), "worker") {
 			continue
-		}
-		if len(d.Message) >= doctorTransportBytes {
-			t.Error("C15 includes a synthetic payload-sized diagnostic")
 		}
 		lower := strings.ToLower(d.Message)
 		warned = warned || remedy.MatchString(lower) && (strings.Contains(lower, "stdin") || strings.Contains(lower, "file"))
@@ -264,15 +283,13 @@ func Test_CHK_089_DoctorReportsFileTransportSetupFailure(t *testing.T) {
 	expectDoctorTransport(t, report, "worker", project.PromptFile, false)
 	expectDoctorRealProbe(t, report, "worker", false)
 	expectDoctorRealProbe(t, report, "audit", true)
+	expectDoctorTransportPayloadRedacted(t, report)
 	remedy := regexp.MustCompile(`(?i)\b(?:use|check|choose|set|ensure|configure|fix|verify|provide|switch|try|create|writable)\b`)
 	target := regexp.MustCompile(`(?i)\b(?:writable|writeable|TMPDIR|stdin|exists|permissions)\b`)
 	diagnosed := false
 	for _, d := range report.Diagnostics {
 		lower := strings.ToLower(d.Message)
 		if d.Code == "C15" && !d.Warning && strings.Contains(lower, "worker") && strings.Contains(lower, "file") {
-			if len(d.Message) >= doctorTransportBytes {
-				t.Error("C15 includes a synthetic payload-sized diagnostic")
-			}
 			diagnosed = diagnosed || remedy.MatchString(lower) && target.MatchString(lower)
 		}
 	}

@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: checks
-phase: evals
+phase: audit
 run: 20261224T062512-f554b8d85909fffe2676eabb
 ---
 
@@ -43,6 +43,10 @@ MUST fail the affected probe before launching its command.
 
 ## Decisions
 
+Doctor repeats the UTF-8 string `λЖϟӜ` to form the 2 MiB synthetic payload.
+A passing transport check includes the hexadecimal SHA-256 digest of the
+bytes the local receiver read and checked.
+
 ## Notes
 
 Exercise the same expansion and delivery path with a local receiver,
@@ -62,6 +66,7 @@ agent selection and probe execution.
 
 - evals 2026-12-24T06:36:18.287522101Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=151 failing=8 passing=143
 - audit 2026-12-24T06:41:41.757098991Z agent=manual fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- evals 2026-12-24T06:51:17.3512051Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=151 failing=8 passing=143
 
 ## Audit
 
