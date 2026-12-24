@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strconv"
 	"strings"
 	"syscall"
@@ -268,6 +269,22 @@ func Test_RUN_081_ResultReportsProfileTransportAndByteCount(t *testing.T) {
 	}
 }
 
+const recoveryDirective = `(?i)(?:^|[.!?;:(\n]|\b(?:and|or)\b)\s*`
+
+var (
+	promptFileRecovery = regexp.MustCompile(recoveryDirective + `(?:replace\s+\{prompt\}\s+with\s+\{prompt_file\}|` +
+		`use\s+\{prompt_file\}\s+(?:instead of|in place of)\s+\{prompt\}|switch\s+from\s+\{prompt\}\s+to\s+\{prompt_file\})`)
+	removeInlinePrompt = regexp.MustCompile(recoveryDirective + `(?:remove|drop|omit)\s+(?:the\s+)?\{prompt\}`)
+	enableAgentStdin   = regexp.MustCompile(recoveryDirective + `(?:add|list|include|register)\s+[^.!?;\n]+?\s+(?:in|to|under)\s+agent\.stdin\b`)
+)
+
+func suggestsPromptRecovery(message string) bool {
+	message = strings.ReplaceAll(message, "`", "")
+	// A stdin profile conflicts with an inline prompt placeholder under PRJ-092.
+	return promptFileRecovery.MatchString(message) ||
+		(removeInlinePrompt.MatchString(message) && enableAgentStdin.MatchString(message))
+}
+
 func assertArgumentSizeFailure(t *testing.T, err error, phase, prompt string) {
 	t.Helper()
 	if !errors.Is(err, syscall.E2BIG) {
@@ -281,8 +298,8 @@ func assertArgumentSizeFailure(t *testing.T, err error, phase, prompt string) {
 		!strings.Contains(message, strconv.Itoa(len(prompt))) {
 		t.Errorf("launch diagnostic did not identify %s, inline transport and %d prompt bytes", phase, len(prompt))
 	}
-	if !strings.Contains(message, "stdin") && !strings.Contains(message, "prompt_file") {
-		t.Error("launch diagnostic did not suggest configuring stdin or prompt_file")
+	if !suggestsPromptRecovery(message) {
+		t.Error("launch diagnostic did not recommend replacing {prompt} with {prompt_file} or removing {prompt} and listing the alias in agent.stdin")
 	}
 	if strings.Contains(message, streamPromptMarker) || strings.Contains(message, "fixture-inline-tail") {
 		t.Error("launch diagnostic exposed prompt text or the expanded command")

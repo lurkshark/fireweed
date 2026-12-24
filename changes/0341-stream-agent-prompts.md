@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: runner
-phase: evals
+phase: audit
 run: 20261224T055407-d1102cb0a7b1fafa6d66f3e0
 ---
 
@@ -68,6 +68,12 @@ substitution behavior. The new result fields are declared in the interface.
 Implement transport, cancellation and launch diagnostics in
 `packages/runner/internal/invoke/agent.go` and carry the selected profile from
 `packages/runner/internal/drill/drill.go` for explicit drills.
+
+The RUN-081 audit correction requires actionable launch guidance. The eval
+accepts replacing `{prompt}` with `{prompt_file}`, or removing `{prompt}` and
+listing the selected alias in `agent.stdin`. Both oversized launch fixtures
+compiled and failed on the corrected assertion against the current runner.
+
 ## Audit
 
 - RUN-081: "suggest a working stdin or prompt_file configuration" — The diagnostic assertion accepts either keyword even if the message says both transports are unavailable.
@@ -75,4 +81,5 @@ Implement transport, cancellation and launch diagnostics in
 
 - evals 2026-12-24T06:03:44.692165959Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=239 failing=17 passing=222
 - audit 2026-12-24T06:04:20.673223015Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- evals 2026-12-24T06:11:34.500682568Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=239 failing=17 passing=222
 
