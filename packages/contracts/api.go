@@ -9,6 +9,16 @@ type Document = model.Document
 type Item = model.Item
 type Zones = model.Zones
 type CodedError = model.CodedError
+type Audit = model.Audit
+type AuditFinding = model.AuditFinding
+type AuditFindingIdentity = model.AuditFindingIdentity
+type MissingAuditExplanationError = model.MissingAuditExplanationError
+
+// ParseAudit parses the body of an Audit section.
+func ParseAudit(body string) (Audit, error) { return primitives.ParseAudit(body) }
+
+// RenderAudit renders the body of an Audit section.
+func RenderAudit(audit Audit) (string, error) { return primitives.RenderAudit(audit) }
 
 // ErrorCode returns the first coded diagnostic in an error chain.
 func ErrorCode(err error) (code, subject string, ok bool) { return primitives.ErrorCode(err) }
