@@ -86,6 +86,39 @@ Options
 Example
   fireweed init --recipe go --agent codex --audit-agent claude
 
+Codex stdin preset
+The Codex preset for --agent codex uses codex exec - to read the prompt from
+stdin. The generated fireweed.yaml includes these worker settings.
+
+  agent:
+    default: worker
+    commands:
+      worker: [codex, exec, "-"]
+    stdin: [worker]
+
+Both agent.default and audit.agent select aliases from agent.commands.
+Set agent.default to select the worker and audit.agent to select the auditor.
+When audit.agent is omitted, the auditor inherits the worker default.
+With --audit-agent codex, init also lists the auditor alias in agent.stdin.
+
+Migrating an existing inline Codex command
+In fireweed.yaml, replace the final {prompt} argument with a dash (-) and
+explicitly add that command's alias to agent.stdin. Keep the alias, its flags,
+and your other commands. For example, if my-codex ends in {prompt} and uses
+-s workspace-write, update the existing agent settings as follows.
+
+  agent:
+    commands:
+      my-codex: [codex, exec, -s, workspace-write, "-"]
+    stdin: [my-codex]
+
+For stdin aliases, agent.wrap must forward stdin to the agent. The command
+and wrapper must be free of {prompt} and {prompt_file} for those aliases.
+Existing custom shell and argv templates, including templates using
+{prompt_file}, continue to work for aliases outside agent.stdin.
+
+Run fireweed doctor to probe the selected agents and check prompt delivery.
+
 See fireweed help doctor to check the setup and fireweed help new-module to
 scaffold additional modules.
 `,

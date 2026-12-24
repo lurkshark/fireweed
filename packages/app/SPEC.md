@@ -663,6 +663,18 @@ admission MUST use that change's held approved configuration without parsing liv
 fireweed.yaml for admission. An incompatible approved configuration MUST return
 exit 2 with C01 and corrective guidance before running hooks or changing phase.
 
+### APP-171
+For each Codex preset selected by init as worker or explicit auditor, init
+MUST register `["codex", "exec", "-"]` and include its alias in the
+agent.stdin list. It MUST leave inherited audit selection implicit and
+exclude Claude and custom templates from that list.
+
+### APP-172
+On a newly initialized Codex project, next MUST deliver each full evals,
+restricted audit and implementation prompt of at least 2 MiB exactly on
+stdin without a prompt-sized argument or environment entry, and complete the
+change when the agents and checks succeed.
+
 ## Decisions
 
 

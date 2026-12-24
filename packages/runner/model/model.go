@@ -21,11 +21,13 @@ type AgentRequest struct {
 }
 
 type AgentResult struct {
-	Stdout     string
-	Stderr     string
-	ExitCode   int
-	UsageLimit bool
-	LogPath    string
+	Stdout      string
+	Stderr      string
+	ExitCode    int
+	UsageLimit  bool
+	LogPath     string
+	Transport   project.PromptTransport
+	PromptBytes int
 }
 
 type NextRequest struct {

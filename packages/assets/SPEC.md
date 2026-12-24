@@ -337,6 +337,13 @@ an undeclared module dependency, an eval that reaches past the retained
 interface, a failing spec-linked eval, and an unmapped eval. Each nonbaseline
 canary MUST trigger its corresponding check, which MUST recover after removal.
 
+### AST-085
+CommandHelp for init MUST show the generated Codex stdin preset and a
+migration replacing the inline prompt argument with a final dash and listing
+its alias under agent.stdin. It MUST explain worker and auditor selection,
+wrapper stdin forwarding, and continued support for existing custom shell,
+argv and prompt_file templates.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,
