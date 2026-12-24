@@ -344,6 +344,18 @@ its alias under agent.stdin. It MUST explain worker and auditor selection,
 wrapper stdin forwarding, and continued support for existing custom shell,
 argv and prompt_file templates.
 
+### AST-086
+The audit playbook MUST show complete Audit examples for a pass, a missing
+assertion, multiple findings, an untestable clause and a passing re-audit.
+Each example MUST parse through contracts.ParseAudit with the illustrated
+outcome.
+
+### AST-087
+The audit playbook MUST require an ID, exact double-quoted clause, spaced
+dash and nonempty explanation per finding. It MUST instruct re-auditors to
+reconsider only previously disputed IDs while copying the full required list
+on a pass. Explain for P09 MUST show how to repair a missing explanation.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

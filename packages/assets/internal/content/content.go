@@ -71,19 +71,6 @@ For eval_fix, correct only evals, retain coverage of listed IDs, and require all
 Decisions contain only previously unspecified behavioral choices. Write one or two sentences per choice in Decisions. Put verification, debugging and recovery records in Notes.
 Decision: When a lookup matches more than one item, return an ambiguity error.
 Note: Verification passed after rerunning the module tests.`,
-	"audit": `# Audit evals
-Read the change, spec and evals only. Report only exact spec clauses with no test assertion; do not raise findings about helpers, fixtures, observers, unnamed edge cases or conventions. Quote each missing clause verbatim and name its spec ID. Re-audits must limit findings to IDs from the prior findings; passed IDs stay passed. If there are no findings, say so and list checked IDs. Edit only the change's Audit section and do not commit.
-
-For a passing audit, use this example format:
-
-## Audit
-
-No findings
-Checked IDs: AST-009, AST-010
-
-Replace these illustrative IDs with the actual checked IDs.
-
-For eval_fix, check that corrected tests still assert the listed specs.`,
 	"impl": `# Implement
 Read the change, projected spec, public interface and evals. Implement only the assigned behavior in the module's disposable code. Keep the public interface, evals, specs and protected files unchanged. Run fireweed verify to check the work; fireweed owns phase commits, so do not commit.
 
@@ -101,6 +88,9 @@ Note: Verification passed after rerunning the module tests.`,
 }
 
 func Playbook(name string) (string, error) {
+	if name == "audit" {
+		return auditPlaybook()
+	}
 	if body, ok := playbooks[name]; ok {
 		return body, nil
 	}
@@ -158,13 +148,15 @@ var explanations = map[string]string{
 	"P06":   "The change is blocked by unresolved Questions. Review the Questions and resolve them before continuing the change.",
 	"P07":   "The shared-base unapproved-work bound has been reached. Review the shared work and synchronize the shared base after approval before starting more unapproved changes.",
 	"P08":   "Fireweed warns when recently applied changes form a chain in which each change after the first reworks spec IDs that the previous change added or modified. Review the chain with the project owner before continuing.",
-	"P09":   "An audit submission is incomplete when No findings or the Checked IDs list is missing. Include No findings and a complete Checked IDs list in the audit submission.",
 	"P10":   "Non-blocking regenerate warning: no passing module drill is newer than the module's latest applied implementation. Run a module drill, then review and commit its report.",
 	"P2-01": "Genuine fail-first evidence is missing for an assigned spec ID: its new eval did not fail against the pre-implementation code. Write or correct a test assertion for the specified behavior, rerun the eval before implementing it, and record the failing result.",
 	"Z01":   "A forbidden phase-zone edit changed a file outside the authorized zone. Restore the forbidden edit or move the work to the appropriate authorized phase and zone.",
 }
 
 func Explain(code string) (string, error) {
+	if code == "P09" {
+		return explainAuditSubmission()
+	}
 	if body, ok := explanations[code]; ok {
 		return body, nil
 	}
