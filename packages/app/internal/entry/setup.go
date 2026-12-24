@@ -62,17 +62,22 @@ func refreshAgents(root string) error {
 	return os.WriteFile(file, []byte(updated), 0644)
 }
 
-func agentCommand(value string) (any, error) {
+type initAgent struct {
+	command any
+	stdin   bool
+}
+
+func agentCommand(value string) (initAgent, error) {
 	switch value {
 	case "codex":
-		return []string{"codex", "exec", "{prompt}"}, nil
+		return initAgent{command: []string{"codex", "exec", "-"}, stdin: true}, nil
 	case "claude":
-		return []string{"claude", "-p", "{prompt}", "--permission-mode", "acceptEdits"}, nil
+		return initAgent{command: []string{"claude", "-p", "{prompt}", "--permission-mode", "acceptEdits"}}, nil
 	default:
 		if strings.Contains(value, "{prompt}") || strings.Contains(value, "{prompt_file}") {
-			return value, nil
+			return initAgent{command: value}, nil
 		}
-		return nil, fmt.Errorf("invalid agent command %q", value)
+		return initAgent{}, fmt.Errorf("invalid agent command %q", value)
 	}
 }
 
@@ -230,22 +235,33 @@ func recipeMetadata(raw any) (assets.Recipe, error) {
 	return recipe, nil
 }
 
-func initConfig(recipe assets.Recipe, agent, auditor any) ([]byte, error) {
+func initConfig(recipe assets.Recipe, worker, auditor initAgent) ([]byte, error) {
 	parts := strings.Split(assets.Version(), ".")
 	minor, err := strconv.Atoi(parts[1])
 	if err != nil {
 		return nil, err
 	}
-	commands := map[string]any{"worker": agent}
+	commands := map[string]any{"worker": worker.command}
+	agent := map[string]any{"commands": commands, "default": "worker"}
+	var stdin []string
+	if worker.stdin {
+		stdin = append(stdin, "worker")
+	}
 	audit := map[string]any{"enabled": true}
-	if auditor != nil {
-		commands["auditor"] = auditor
+	if auditor.command != nil {
+		commands["auditor"] = auditor.command
 		audit["agent"] = "auditor"
+		if auditor.stdin {
+			stdin = append(stdin, "auditor")
+		}
+	}
+	if len(stdin) > 0 {
+		agent["stdin"] = stdin
 	}
 	config := map[string]any{
 		"fireweed": fmt.Sprintf(">=%s.%d, <%s.%d", parts[0], minor, parts[0], minor+1),
 		"version":  1, "base": "main", "remote": "origin", "modules": []string{"packages/*"},
-		"agent": map[string]any{"commands": commands, "default": "worker"},
+		"agent": agent,
 		"audit": audit,
 	}
 	defaults := map[string][]string{}
@@ -270,11 +286,11 @@ func initConfig(recipe assets.Recipe, agent, auditor any) ([]byte, error) {
 }
 
 func (c command) initProject(root string) response {
-	agent, err := agentCommand(c.options["--agent"])
+	worker, err := agentCommand(c.options["--agent"])
 	if err != nil {
 		return failed(2, err, "U01", initUsage)
 	}
-	var auditor any
+	var auditor initAgent
 	if c.has("--audit-agent") {
 		auditor, err = agentCommand(c.options["--audit-agent"])
 		if err != nil {
@@ -295,7 +311,7 @@ func (c command) initProject(root string) response {
 	if err != nil {
 		return failed(2, err, "C03", initUsage)
 	}
-	config, err := initConfig(recipe, agent, auditor)
+	config, err := initConfig(recipe, worker, auditor)
 	if err != nil {
 		return refused(err)
 	}
