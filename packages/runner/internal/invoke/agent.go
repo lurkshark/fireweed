@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/lurkshark/fireweed/packages/gitstore"
@@ -25,14 +27,19 @@ func NewRun() (string, error) {
 }
 
 func Agent(ctx context.Context, request model.AgentRequest) (model.AgentResult, error) {
-	command, _, err := project.ResolveAgentCommand(request.Snapshot.Config, request.Role, "")
+	profile, err := project.ResolveAgentProfile(request.Snapshot.Config, request.Role, "")
 	if err != nil {
-		return model.AgentResult{}, err
+		return model.AgentResult{PromptBytes: len(request.Prompt)}, err
 	}
-	return AgentWithCommand(ctx, request, command)
+	return AgentWithProfile(ctx, request, profile)
 }
 
-func AgentWithCommand(ctx context.Context, request model.AgentRequest, command any) (result model.AgentResult, err error) {
+func AgentWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (result model.AgentResult, err error) {
+	result.Transport = profile.Transport
+	result.PromptBytes = len(request.Prompt)
+	if request.Phase == "" {
+		request.Phase = request.Role
+	}
 	result.LogPath, err = logPath(request)
 	if err != nil {
 		return result, err
@@ -52,30 +59,26 @@ func AgentWithCommand(ctx context.Context, request model.AgentRequest, command a
 	if err != nil {
 		return result, err
 	}
-	templates, _ := Strings(command)
-	if shell, ok := command.(string); ok {
+	templates, _ := Strings(profile.Command)
+	executable := "sh"
+	if shell, ok := profile.Command.(string); ok {
 		templates = []string{shell}
+	} else {
+		executable = templates[0]
 	}
-	uses := func(token string) bool {
-		for _, group := range [][]string{templates, wrap} {
-			for _, template := range group {
-				if strings.Contains(template, token) {
-					return true
-				}
-			}
-		}
-		return false
+	if len(wrap) > 0 {
+		executable = wrap[0]
 	}
 
 	var common, promptFile string
-	if uses("{git_common_dir}") {
+	if usesGitCommonDir(templates) || usesGitCommonDir(wrap) {
 		repo, err := gitstore.Inspect(request.Snapshot.Root)
 		if err != nil {
 			return result, err
 		}
 		common = repo.CommonDir
 	}
-	if uses("{prompt_file}") {
+	if profile.Transport == project.PromptFile || profile.Transport == project.PromptBoth {
 		file, err := os.CreateTemp("", "fireweed-prompt-*")
 		if err != nil {
 			return result, err
@@ -94,8 +97,16 @@ func AgentWithCommand(ctx context.Context, request model.AgentRequest, command a
 			return result, err
 		}
 	}
-	tokens := []string{"{prompt}", request.Prompt, "{prompt_file}", promptFile, "{git_common_dir}", common}
-	args, err := Args(command, tokens...)
+	var inline string
+	var input []byte
+	switch profile.Transport {
+	case project.PromptStdin:
+		input = []byte(request.Prompt)
+	case project.PromptInline, project.PromptBoth:
+		inline = request.Prompt
+	}
+	tokens := []string{"{prompt}", inline, "{prompt_file}", promptFile, "{git_common_dir}", common}
+	args, err := Args(profile.Command, tokens...)
 	if err != nil {
 		return result, fmt.Errorf("%s command: %w", request.Role, err)
 	}
@@ -107,16 +118,61 @@ func AgentWithCommand(ctx context.Context, request model.AgentRequest, command a
 	process, err := gitstore.Run(ctx, gitstore.Request{
 		Args: append(expand(wrap, strings.NewReplacer(tokens...)), args...),
 		Dir:  request.Snapshot.Root, Timeout: timeout,
-		Env: map[string]string{"FIREWEED_BIN": request.Bin},
+		Env: map[string]string{"FIREWEED_BIN": request.Bin}, Input: input,
 	})
 	result.Stdout, result.Stderr, result.ExitCode = process.Stdout, process.Stderr, process.ExitCode
 	if result.ExitCode != 0 {
 		result.UsageLimit = matchesLimit(result, patterns)
 	}
 	if err != nil {
-		return result, fmt.Errorf("%s agent %s: %w", request.Role, CommandName(command), err)
+		if errors.Is(err, syscall.E2BIG) {
+			return result, argumentSizeError(request.Phase, result, err)
+		}
+		if strings.Contains(executable, "{prompt}") {
+			switch cause := err.(type) {
+			case *os.PathError:
+				err = agentProcessError{cause.Op + " " + executable + ": " + cause.Err.Error(), err}
+			case *exec.Error:
+				err = agentProcessError{cause.Err.Error(), err}
+			}
+		}
+		if cause := context.Cause(ctx); cause != ctx.Err() && errors.Is(err, ctx.Err()) {
+			err = agentProcessError{err.Error(), errors.Join(err, cause)}
+		}
+		return result, fmt.Errorf("%s agent %s: %w", request.Role, CommandName(profile.Command), err)
 	}
 	return result, nil
+}
+
+func usesGitCommonDir(templates []string) bool {
+	for _, template := range templates {
+		if strings.Contains(template, "{git_common_dir}") {
+			return true
+		}
+	}
+	return false
+}
+
+// agentProcessError keeps the original cause available without formatting
+// process details that may contain expanded arguments.
+type agentProcessError struct {
+	message string
+	cause   error
+}
+
+func (e agentProcessError) Error() string { return e.message }
+func (e agentProcessError) Unwrap() error { return e.cause }
+
+func argumentSizeError(phase string, result model.AgentResult, cause error) error {
+	guidance := "Reduce the size of other command arguments or environment variables."
+	if result.Transport == project.PromptInline || result.Transport == project.PromptBoth {
+		guidance = "Replace {prompt} with {prompt_file} and configure the command to read the prompt from that file."
+	}
+	return agentProcessError{
+		message: fmt.Sprintf("%s agent launch failed with %s transport and %d prompt bytes: %s. %s",
+			phase, result.Transport, result.PromptBytes, syscall.E2BIG, guidance),
+		cause: cause,
+	}
 }
 
 func matchesLimit(result model.AgentResult, patterns []string) bool {
@@ -146,9 +202,6 @@ func logPath(request model.AgentRequest) (string, error) {
 		if err != nil {
 			return "", err
 		}
-	}
-	if phase == "" {
-		phase = request.Role
 	}
 	if attempt <= 0 {
 		attempt = 1

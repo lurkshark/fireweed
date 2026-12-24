@@ -318,6 +318,24 @@ If the reconstruction workspace contains a path matching `drill.exclude` after s
 ### RUN-078
 When the primary error from Drill is a failed enforced testcase in the target or a dependent module, `contracts.ErrorCode` on the returned error MUST report E01 and the failed spec ID supplied by `checks.RequirePass`.
 
+### RUN-079
+For a profile selecting stdin, InvokeAgent and Drill MUST deliver the exact
+prompt bytes followed by EOF through the wrapped command’s stdin. They MUST
+keep prompt data out of argv, environment and temporary files. Other
+profiles MUST retain existing command, wrapper and placeholder behavior.
+
+### RUN-080
+With a large stdin prompt, InvokeAgent MUST return on early reader exit,
+timeout or cancellation without waiting for remaining input to drain. It
+MUST preserve exit status, captured output and the process failure or
+cancellation cause without including prompt text in error diagnostics.
+
+### RUN-081
+InvokeAgent MUST report transport and prompt byte count even on failure. For
+an argument-size launch failure it MUST identify the phase, transport and
+byte count and suggest a working stdin or prompt_file configuration,
+preserving the launch cause without printing the expanded command.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are
