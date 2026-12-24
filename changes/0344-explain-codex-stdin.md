@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: audit
+phase: impl
 run: 20261224T072956-3aae2ec32ca073694f204cb6
 ---
 
@@ -39,7 +39,11 @@ passed the evals gate with the repository toolchain. Existing TypeScript recipe
 evals also reported Node `spawnSync` failures with `EPERM` in this environment.
 The implementation can update the init page in the disposable file
 `packages/assets/internal/content/command_help.go`.
+## Audit
+
+No findings; checked AST-085
 ## Provenance
 
 - evals 2026-12-24T07:35:49.912549366Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=177 failing=3 passing=174
+- audit 2026-12-24T07:36:05.400814416Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
