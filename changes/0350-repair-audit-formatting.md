@@ -2,7 +2,7 @@
 bases:
     RUN-048: 1777e7f4
 module: runner
-phase: audit
+phase: impl
 run: 20261225T014741-4f9efc6d736f8a36f18828dd
 ---
 
@@ -75,4 +75,8 @@ in `packages/runner/internal/next/next.go`.
 ## Provenance
 
 - evals 2026-12-25T02:06:43.267688939Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=249 failing=9 passing=240
+- audit 2026-12-25T02:07:02.814144929Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked RUN-048, RUN-082, RUN-083, RUN-084
