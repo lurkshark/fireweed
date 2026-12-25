@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: audit
+phase: impl
 run: 20261225T180918-32464772dc5314d2333ca9c0
 ---
 
@@ -49,7 +49,11 @@ The implementation-writable files are `packages/assets/internal/content/content.
 for the impl and evals playbooks and help overview, `packages/assets/internal/content/audit.go`
 for the audit playbook, and `packages/assets/internal/content/command_help.go`
 for the command page. The existing public entry points already expose those assets.
+## Audit
+
+No findings; checked AST-089, AST-090
 ## Provenance
 
 - evals 2026-12-25T18:14:55.665584741Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=185 failing=3 passing=182
+- audit 2026-12-25T18:15:09.759546921Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
