@@ -1,6 +1,6 @@
 ---
 module: runner
-phase: audit
+phase: impl
 run: 20261225T164027-4f8c9c93a39b1c2c02603434
 ---
 
@@ -81,4 +81,8 @@ self-audit, and pending replay handling.
 ## Provenance
 
 - evals 2026-12-25T17:40:01.608618144Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=290 failing=23 passing=267
+- audit 2026-12-25T17:40:20.684958701Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked RUN-089, RUN-090, RUN-091
