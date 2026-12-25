@@ -1,6 +1,9 @@
 ---
+already_satisfied:
+    - FLOW-168
 module: workflow
-already_satisfied: ["new:one-done-pass"]
+phase: audit
+run: 20261225T210451-81bb7d7bcda0bb83866c0608
 ---
 
 ## Motivation
@@ -14,13 +17,13 @@ permitted path. The commit must cover only the work that passed.
 
 ## Added
 
-### new:one-done-pass
+### FLOW-168
 For unchanged work Done MUST run the complete applicable verification
 exactly once per call, including after a prior quick or full Verify. A
 failed check MUST leave no phase commit and a corrected submission MUST
 receive fresh full verification.
 
-### new:verified-inputs
+### FLOW-169
 If an otherwise allowed input is added, deleted or changed after full
 verification starts but before the commit snapshot, Done MUST refuse unverified
 work with P03 and identify the changed path. It MUST retain the claim and
@@ -42,3 +45,17 @@ deletion and a concurrent change. Keep Z01 precedence for forbidden edits
 and the claim/base checks. Assert warnings, reports, coverage, attempt
 results and Provenance. Use the existing combined operation with no
 verification cache.
+
+Fail-first verification covered four edits after the hooks read their inputs.
+Done advanced with an edited eval, a modified production file, an untracked
+addition and a deletion during boundary checking. Each case expected P03 and
+the held phase to remain available for correction. The controller accepted
+the fail-first evidence. The counting, zone, claim, base and unchanged-work
+cases passed.
+
+The implementation can change `packages/workflow/internal/lifecycle/transition.go`
+and `packages/workflow/internal/lifecycle/verify.go` in the impl phase.
+## Provenance
+
+- evals 2026-12-25T21:11:42.293292012Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=342 failing=5 passing=337
+
