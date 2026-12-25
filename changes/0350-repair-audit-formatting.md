@@ -2,6 +2,8 @@
 bases:
     RUN-048: 1777e7f4
 module: runner
+phase: audit
+run: 20261225T014741-4f9efc6d736f8a36f18828dd
 ---
 
 ## Motivation
@@ -19,20 +21,20 @@ attempt and round limits.
 
 ## Added
 
-### new:audit-scope-prompt
+### RUN-082
 Next MUST give the auditor the complete required pass list and separately
 label IDs open for reconsideration, including on retries and re-audit. It
 MUST include the selected playbook unchanged and the previous retained
 findings on re-audit.
 
-### new:repair-finding
+### RUN-083
 When a P09 missing-explanation failure leaves an audit attempt, Next MUST
 explicitly instruct the auditor to supply missing explanations only, listing
 the original finding identities and a valid example in a fresh restricted
 workspace. It MUST spend one ordinary retry without incrementing
 audit_rounds for formatting.
 
-### new:preserve-finding
+### RUN-084
 On that retry Next MUST reject a substitute pass or any changed ID, quote,
 order or untestable flag with P09 before importing the replacement. It MUST
 retain the disputed submission and use normal verification exhaustion and
@@ -59,3 +61,18 @@ evals, re-audit just that ID with a complete pass and reach applied. Cover
 switching to a pass, changing the quote and retaining an untestable flag.
 Exercise a project override and verify no extra invocation, leaked checkout
 content or reset round counter.
+
+Fail-first: the current runner omits the labeled pass and reconsideration
+lists, loses the retained finding on a re-audit verification retry, and gives
+no explanation-only repair instruction. It accepts a substitute pass and
+changed finding identities, so those cases fail to save the disputed Audit.
+`fireweed verify repair-audit-formatting` passed the evals gate with 240
+passing cases and nine fail-first cases covering all four assigned IDs.
+
+The implementation can change the audit prompt and import in
+`packages/runner/internal/next/audit.go` and the bounded verification retry
+in `packages/runner/internal/next/next.go`.
+## Provenance
+
+- evals 2026-12-25T02:06:43.267688939Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=249 failing=9 passing=240
+
