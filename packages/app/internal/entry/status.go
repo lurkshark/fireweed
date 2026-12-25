@@ -155,6 +155,7 @@ type metricRow struct {
 type statusData struct {
 	Modules         []moduleRow      `json:"modules"`
 	Queue           []statusQueueRow `json:"queue"`
+	QueueSummary    queueSummary     `json:"queue_summary"`
 	Quarantines     []quarantineRow  `json:"quarantines"`
 	BoundaryOptOuts []optOutRow      `json:"boundary_opt_outs"`
 	DriftSinceDrill map[string]int   `json:"drift_since_drill"`
@@ -184,6 +185,7 @@ func status(root string) response {
 	data := statusData{
 		Modules:         moduleRows(report.Modules),
 		Queue:           make([]statusQueueRow, 0, len(report.Queue)),
+		QueueSummary:    summarizeQueue(report.QueueSummary, true),
 		Quarantines:     make([]quarantineRow, 0, len(report.Quarantines)),
 		BoundaryOptOuts: make([]optOutRow, 0, len(report.BoundaryOptOuts)),
 		DriftSinceDrill: counts(report.DriftSinceDrill),
@@ -192,9 +194,7 @@ func status(root string) response {
 		Metrics:         make([]metricRow, 0, len(report.Costs)),
 	}
 	var plain strings.Builder
-	if len(report.Queue) == 0 {
-		fmt.Fprintln(&plain, "Queue is empty.")
-	}
+	data.QueueSummary.writeText(&plain)
 	for _, entry := range report.Queue {
 		row := statusQueueRow{
 			queueRow:    makeQueueRow(entry.Slug, entry.Path, entry.Module, entry.Phase, entry.Blocked, entry.AuditRounds),

@@ -22,6 +22,7 @@ type response struct {
 	plain       string
 	data        any
 	diagnostics []project.Diagnostic
+	execution   *executionSummary // Added to the primary diagnostic on runner failure.
 }
 
 func output(plain string, data any) response {
@@ -100,13 +101,17 @@ type diagnostic struct {
 	Message string `json:"message"`
 	Path    string `json:"path,omitempty"`
 	Warning bool   `json:"warning"`
+	*executionSummary
 }
 
 func (r response) write(out, errOut io.Writer, jsonMode bool) int {
 	if jsonMode {
 		ds := make([]diagnostic, 0, len(r.diagnostics))
 		for _, d := range r.diagnostics {
-			ds = append(ds, diagnostic(d))
+			ds = append(ds, diagnostic{Code: d.Code, Message: d.Message, Path: d.Path, Warning: d.Warning})
+		}
+		if r.execution != nil {
+			ds[0].executionSummary = r.execution
 		}
 		_ = json.NewEncoder(out).Encode(struct {
 			Schema      int          `json:"schema"`
@@ -125,6 +130,9 @@ func (r response) write(out, errOut io.Writer, jsonMode bool) int {
 			fmt.Fprintf(errOut, "%s: ", d.Path)
 		}
 		fmt.Fprintln(errOut, d.Message)
+	}
+	if r.execution != nil {
+		r.execution.writeText(errOut)
 	}
 	return r.status
 }

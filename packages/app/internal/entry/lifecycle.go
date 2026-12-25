@@ -226,62 +226,63 @@ func (c command) runCommand(root string) response {
 	}
 	if c.name == "next" {
 		step, err := runner.Next(background(), runner.NextRequest{Root: root, Bin: bin, AllowUnmerged: allow})
+		execution := summarizeExecution(step.Outcomes, step.Queue, "", err)
 		var reason string
-		var plain string
+		var plain strings.Builder
 		status := 0
 		switch {
 		case runner.IsUsageStop(err):
 			status, reason = 3, err.Error()
-			plain = fmt.Sprintf("Stopped on %s: %s. Use fireweed next to resume.\n", step.State.Change.Slug, reason)
+			fmt.Fprintf(&plain, "Stopped on %s. %s. Use fireweed next to resume.\n", step.State.Change.Slug, reason)
 		case err != nil:
-			result := configuredOperationFailure(err, action)
+			result := execution.failure(err, action)
 			result.diagnostics = append(result.diagnostics, step.State.Diagnostics...)
 			return result
-		case step.Empty:
-			plain = "Queue is empty.\n"
-		default:
-			plain = fmt.Sprintf("Applied %s.\n", step.State.Change.Slug)
+		case !step.Empty:
+			fmt.Fprintf(&plain, "Applied %s.\n", step.State.Change.Slug)
 		}
+		execution.writeText(&plain)
 		data := struct {
 			changeSummary
+			executionSummary
 			Empty  bool   `json:"empty"`
 			Reason string `json:"reason,omitempty"`
-		}{summarize(step.State), step.Empty, reason}
-		return response{status: status, plain: plain, data: data, diagnostics: step.State.Diagnostics}
+		}{summarize(step.State), execution, step.Empty, reason}
+		return response{status: status, plain: plain.String(), data: data, diagnostics: step.State.Diagnostics}
 	}
 
 	run, err := runner.Run(background(), runner.RunRequest{Root: root, Bin: bin, AllowUnmerged: allow, Max: c.max, For: c.duration})
+	execution := summarizeExecution(run.Outcomes, run.Queue, run.Stop, err)
 	status, reason := 0, ""
 	switch {
 	case runner.IsUsageStop(err) || runner.IsTimeStop(err):
 		status, reason = 3, err.Error()
 	case err != nil:
-		return configuredOperationFailure(err, action)
+		return execution.failure(err, action)
 	}
 	applied := make([]changeSummary, 0, len(run.Applied))
 	var diagnostics []project.Diagnostic
 	var plain strings.Builder
-	fmt.Fprintf(&plain, "Applied %d changes.\n", len(run.Applied))
 	for _, step := range run.Applied {
 		summary := summarize(step.State)
 		applied = append(applied, summary)
 		diagnostics = append(diagnostics, step.State.Diagnostics...)
-		fmt.Fprintln(&plain, summary.Change)
+		fmt.Fprintf(&plain, "Applied %s.\n", summary.Change)
 	}
 	switch {
 	case status == 3:
-		fmt.Fprintf(&plain, "Stopped: %s. Use fireweed run to resume.\n", reason)
-	case run.Empty:
-		fmt.Fprintln(&plain, "Queue is empty.")
+		fmt.Fprintf(&plain, "Stopped. %s. Use fireweed run to resume.\n", reason)
 	case run.Limited:
-		fmt.Fprintln(&plain, "Reached the maximum. Changes remain queued.")
+		fmt.Fprintln(&plain, "Changes remain queued.")
 	}
+	execution.writeText(&plain)
 	data := struct {
+		executionSummary
 		Applied []changeSummary `json:"applied"`
 		Empty   bool            `json:"empty"`
 		Limited bool            `json:"limited"`
 		Reason  string          `json:"reason,omitempty"`
-	}{applied, run.Empty, run.Limited, reason}
+	}{execution, applied, run.Empty, run.Limited, reason}
 	return response{status: status, plain: plain.String(), data: data, diagnostics: diagnostics}
 }
 
