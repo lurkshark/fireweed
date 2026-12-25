@@ -1,5 +1,7 @@
 ---
 module: app
+phase: audit
+run: 20261225T204115-12665d3ea2680825144cc405
 ---
 
 ## Motivation
@@ -12,7 +14,7 @@ mode and measured size to decide whether to change the input budget.
 
 ## Added
 
-### new:context-measurements
+### APP-182
 next and run MUST display the selected mode and measured prompt bytes for
 each phase attempt in plain output and schema-1 outcomes. On a budget
 refusal they MUST report the phase, actual and configured sizes and
@@ -30,3 +32,15 @@ resumption.
 Use select-automatic-context. Check default and compact retries, a
 pre-launch refusal and a clean usage stop. Confirm no raw prompt or
 environment leaks and no change to the existing failure envelope.
+
+The focused APP-182 evals reached the expected application, budget refusal,
+and usage stop. All 12 fixture cases failed because the CLI omitted the
+selected mode. The measured byte counts matched the captured prompts in JSON,
+and the refusal diagnostics and held claim assertions passed.
+
+The implementation-writable file for plain and schema-1 outcome reporting is
+`packages/app/internal/entry/execution.go`.
+## Provenance
+
+- evals 2026-12-25T20:52:56.723395891Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=489 failing=14 passing=475
+
