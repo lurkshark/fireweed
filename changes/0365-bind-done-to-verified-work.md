@@ -2,7 +2,7 @@
 already_satisfied:
     - FLOW-168
 module: workflow
-phase: audit
+phase: impl
 run: 20261225T210451-81bb7d7bcda0bb83866c0608
 ---
 
@@ -55,7 +55,11 @@ cases passed.
 
 The implementation can change `packages/workflow/internal/lifecycle/transition.go`
 and `packages/workflow/internal/lifecycle/verify.go` in the impl phase.
+## Audit
+
+No findings; checked FLOW-168, FLOW-169
 ## Provenance
 
 - evals 2026-12-25T21:11:42.293292012Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=342 failing=5 passing=337
+- audit 2026-12-25T21:11:56.233976568Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
