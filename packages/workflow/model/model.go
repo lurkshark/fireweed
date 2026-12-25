@@ -34,10 +34,11 @@ type Request struct {
 }
 
 type Result struct {
-	State       State
-	Reports     map[string]checks.Report
-	Costs       []ModuleCost
-	Diagnostics []project.Diagnostic
+	State            State
+	Reports          map[string]checks.Report
+	Costs            []ModuleCost
+	Diagnostics      []project.Diagnostic
+	PendingChallenge *Challenge
 }
 
 type ModuleCost struct {
@@ -83,16 +84,29 @@ type PRBodyReport struct {
 }
 
 type StatusEntry struct {
-	Slug            string
-	Path            string
-	Module          string
-	Phase           string
-	Blocked         string
-	WaitingOn       string
-	WaitingRule     string
-	AuditRounds     int
-	SavedAttempts   []SavedAttempt
-	PendingRecovery int // Attempt number to use when retrying an interrupted recovery, or zero.
+	Slug             string
+	Path             string
+	Module           string
+	Phase            string
+	Blocked          string
+	WaitingOn        string
+	WaitingRule      string
+	AuditRounds      int
+	SavedAttempts    []SavedAttempt
+	PendingRecovery  int // Attempt number to use when retrying an interrupted recovery, or zero.
+	PendingChallenge *Challenge
+}
+
+// Challenge identifies a disputed eval assertion and its saved implementation attempt.
+type Challenge struct {
+	ID           string `json:"id"`
+	Path         string `json:"path"`
+	Assertion    string `json:"assertion"`
+	Expected     string `json:"expected"`
+	Observed     string `json:"observed"`
+	Reproduction string `json:"reproduction"`
+	AttemptRef   string `json:"attempt_ref,omitempty"`
+	AttemptOID   string `json:"attempt_oid,omitempty"`
 }
 
 type SavedAttempt struct {

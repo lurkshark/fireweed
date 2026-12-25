@@ -19,6 +19,7 @@ type StatusReport = model.StatusReport
 type PRBodyReport = model.PRBodyReport
 type StatusEntry = model.StatusEntry
 type SavedAttempt = model.SavedAttempt
+type Challenge = model.Challenge
 type Quarantine = model.Quarantine
 type BoundaryOptOut = model.BoundaryOptOut
 type BlockRequest = model.BlockRequest
@@ -65,6 +66,12 @@ func Block(request BlockRequest) (BlockResult, error) {
 func Recover(ctx context.Context, request RecoverRequest) (State, error) {
 	return lifecycle.Recover(ctx, request)
 }
+
+// SavedChallenge reads the evidence for a pending challenge on the selected change.
+func SavedChallenge(root, change string) (Challenge, error) {
+	return lifecycle.SavedChallenge(root, change)
+}
+
 func Context(root, change string, full bool) (string, error) {
 	return lifecycle.Context(root, change, full)
 }
