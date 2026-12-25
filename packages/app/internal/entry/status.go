@@ -88,8 +88,49 @@ func (q queueRow) text() string {
 
 type statusQueueRow struct {
 	queueRow
-	WaitingOn   string `json:"waiting_on"`
-	WaitingRule string `json:"waiting_rule"`
+	WaitingOn      string             `json:"waiting_on"`
+	WaitingRule    string             `json:"waiting_rule"`
+	SavedAttempts  *[]savedAttemptRow `json:"saved_attempts,omitempty"`
+	RecoverCommand string             `json:"recover_command,omitempty"`
+	RecoveryReason string             `json:"recovery_reason,omitempty"`
+}
+
+type savedAttemptRow struct {
+	Number     int    `json:"number"`
+	Compatible bool   `json:"compatible"`
+	Reason     string `json:"reason"`
+}
+
+func (row *statusQueueRow) reportRecovery(plain *strings.Builder, saved []workflow.SavedAttempt) {
+	attempts := make([]savedAttemptRow, 0, len(saved))
+	var latestCompatible int
+	for _, attempt := range saved {
+		attempts = append(attempts, savedAttemptRow(attempt))
+		compatibility := "incompatible"
+		if attempt.Compatible {
+			compatibility = "compatible"
+			latestCompatible = max(latestCompatible, attempt.Number)
+		}
+		fmt.Fprintf(plain, "  Saved attempt %d (%s)", attempt.Number, compatibility)
+		if attempt.Reason != "" {
+			fmt.Fprintf(plain, ": %s", attempt.Reason)
+		}
+		fmt.Fprintln(plain)
+	}
+	row.SavedAttempts = &attempts
+	switch {
+	case latestCompatible > 0:
+		row.RecoverCommand = fmt.Sprintf(`fireweed recover %s --attempt %d --reason "Address the recorded block"`,
+			changeArgument(row.Slug, row.Path), latestCompatible)
+		fmt.Fprintln(plain, "  "+row.RecoverCommand)
+	case len(saved) == 0:
+		row.RecoveryReason = "No saved attempts are available."
+	default:
+		row.RecoveryReason = "No compatible saved attempts are available."
+	}
+	if row.RecoveryReason != "" {
+		fmt.Fprintln(plain, "  "+row.RecoveryReason)
+	}
 }
 
 type quarantineRow struct {
@@ -155,9 +196,16 @@ func status(root string) response {
 		fmt.Fprintln(&plain, "Queue is empty.")
 	}
 	for _, entry := range report.Queue {
-		row := makeQueueRow(entry.Slug, entry.Path, entry.Module, entry.Phase, entry.Blocked, entry.AuditRounds)
-		fmt.Fprintf(&plain, "%s waiting_on=%q waiting_rule=%q\n", row.text(), entry.WaitingOn, entry.WaitingRule)
-		data.Queue = append(data.Queue, statusQueueRow{row, entry.WaitingOn, entry.WaitingRule})
+		row := statusQueueRow{
+			queueRow:    makeQueueRow(entry.Slug, entry.Path, entry.Module, entry.Phase, entry.Blocked, entry.AuditRounds),
+			WaitingOn:   entry.WaitingOn,
+			WaitingRule: entry.WaitingRule,
+		}
+		fmt.Fprintf(&plain, "%s waiting_on=%q waiting_rule=%q\n", row.text(), row.WaitingOn, row.WaitingRule)
+		if row.Blocked != "" {
+			row.reportRecovery(&plain, entry.SavedAttempts)
+		}
+		data.Queue = append(data.Queue, row)
 	}
 	for _, m := range data.Modules {
 		fmt.Fprintln(&plain, m.text())

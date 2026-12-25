@@ -73,6 +73,8 @@ func (c command) workflowCommand(root string) response {
 		}
 		result.diagnostics = append(result.diagnostics, state.Diagnostics...)
 		return result
+	case "recover":
+		return recoverChange(root, selector, c.attempt, c.options["--reason"])
 	case "commits", "abandon":
 		var err error
 		if c.name == "commits" {
@@ -117,6 +119,42 @@ func (c command) workflowCommand(root string) response {
 		}{array(result.Pruned)})
 	}
 	panic("unexpected workflow command: " + c.name)
+}
+
+func recoverChange(root, selector string, attempt int, reason string) response {
+	state, err := workflow.Recover(background(), workflow.RecoverRequest{
+		Root: root, Change: selector, Attempt: attempt, Reason: reason,
+	})
+	var result response
+	switch {
+	case err == nil:
+		next := "fireweed verify " + changeArgument(state.Change.Slug, state.Change.Path)
+		data := struct {
+			changeSummary
+			Attempt    int    `json:"attempt"`
+			NextAction string `json:"next_action"`
+		}{summarize(state), attempt, next}
+		result = output(fmt.Sprintf("Recovered %s (run %s, phase %s) from attempt %d.\n"+
+			"Correct the issue in the restored work, then run %s.\n", data.Change, data.Run, data.Phase, attempt, next), data)
+	case cause(err, "") == "U02":
+		result = failed(2, err, "U02", "Use fireweed status to check the change selector.")
+	default:
+		result = configuredOperationFailure(err, "Correct the reported issue and use fireweed status to check recovery options.")
+	}
+	for _, diagnostic := range state.Diagnostics {
+		if diagnostic.Warning {
+			result.diagnostics = append(result.diagnostics, diagnostic)
+		}
+	}
+	return result
+}
+
+// Use the path when a slug could be parsed as an option or help request.
+func changeArgument(slug, path string) string {
+	if slug == "help" || strings.HasPrefix(slug, "-") {
+		return path
+	}
+	return slug
 }
 
 func (c command) verifyCommand(root, selector string) response {
