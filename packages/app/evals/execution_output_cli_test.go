@@ -105,6 +105,50 @@ func assertExecutionOutcomes(t *testing.T, root, plain string, data map[string]j
 	}
 }
 
+// Read diagnostic text fields individually so unrelated JSON fields cannot
+// supply the subject or wording of a remedy.
+func executionTextFields(row map[string]json.RawMessage) []string {
+	var fields []string
+	for _, raw := range row {
+		var value string
+		if json.Unmarshal(raw, &value) == nil && value != "" {
+			fields = append(fields, value)
+		}
+	}
+	return fields
+}
+
+func assertCoverageRetryDetails(t *testing.T, stderr string, data map[string]json.RawMessage, change, logPath string) {
+	t.Helper()
+	var details []string
+	if data != nil {
+		var rows []map[string]json.RawMessage
+		if err := json.Unmarshal(data["outcomes"], &rows); err != nil || len(rows) == 0 {
+			t.Errorf("missing first retry outcome in %s: %v", data["outcomes"], err)
+			return
+		}
+		// assertExecutionOutcomes checks that row 0 is this change's first retry.
+		details = executionTextFields(rows[0])
+	} else {
+		for _, line := range strings.Split(stderr, "\n") {
+			if strings.Contains(line, change) && strings.Contains(line, logPath) && strings.Contains(strings.ToLower(line), "retry") {
+				details = []string{line}
+				break
+			}
+		}
+	}
+	cause := regexp.MustCompile(`(?i)\b(?:C10|no coverage|missing coverage|uncovered)\b`)
+	remedy := regexp.MustCompile(`(?i)\b(?:add|fix|correct|update|provide|restore|check|review|inspect|run|see|use)\b.*\b(?:evals?|tests?|testcases?|coverage|reports?|feedback|logs?)\b|\bcover\s+ALP-002\b`)
+	var hasCause, hasRemedy bool
+	for _, detail := range details {
+		hasCause = hasCause || cause.MatchString(detail)
+		hasRemedy = hasRemedy || remedy.MatchString(detail)
+	}
+	if !hasCause || !hasRemedy {
+		t.Errorf("first retry for %s needs the coverage cause and a corrective action on its own outcome: cause=%t remedy=%t details=%q", change, hasCause, hasRemedy, details)
+	}
+}
+
 func assertExecutionQueue(t *testing.T, plain string, data map[string]json.RawMessage, state string, pending *workflow.QueueCounts, applied int) {
 	t.Helper()
 	if data != nil {
@@ -144,11 +188,17 @@ func assertExecutionQueue(t *testing.T, plain string, data map[string]json.RawMe
 	if applied >= 0 && (!counted("applied", applied) || !strings.Contains(plain, "this invocation")) {
 		t.Errorf("plain output should report %d applied this invocation: %q", applied, plain)
 	}
-	if pending != nil {
-		for label, count := range map[string]int{"eligible": pending.Eligible, "active": pending.Active, "waiting": pending.Waiting, "blocked": pending.Blocked, "(?:total|pending)": pending.Total} {
-			if !counted(label, count) {
-				t.Errorf("plain output should count %s=%d: %q", label, count, plain)
-			}
+	if pending == nil {
+		unavailable := regexp.MustCompile(`\bpending\b(?:[ \t]+(?:counts?|partition))?(?:[ \t]+(?:is|are))?[ :=]+(?:unavailable|unknown)\b|\bunavailable[ \t]+pending[ \t]+counts?\b`)
+		numericPending := regexp.MustCompile(`\b(?:(?:pending(?:[ \t]+counts?)?|total|eligible|active|waiting|blocked)[ :=]+[0-9]+|[0-9]+[ \t]+(?:changes?[ \t]+)?(?:pending|eligible|active|waiting|blocked))\b`)
+		if !unavailable.MatchString(plain) || numericPending.MatchString(plain) {
+			t.Errorf("plain output should identify the pending counts as unavailable: %q", plain)
+		}
+		return
+	}
+	for label, count := range map[string]int{"eligible": pending.Eligible, "active": pending.Active, "waiting": pending.Waiting, "blocked": pending.Blocked, "(?:total|pending)": pending.Total} {
+		if !counted(label, count) {
+			t.Errorf("plain output should count %s=%d: %q", label, count, plain)
 		}
 	}
 }
@@ -259,7 +309,7 @@ exit 1
 						if !strings.Contains(strings.ToLower(message), "argument list too long") {
 							t.Errorf("diagnostic lost the OS argument-size cause: %q", message)
 						}
-						if !executionDeliveryRemedy(output) {
+						if !executionDeliveryRemedy(stderr, data) {
 							t.Errorf("diagnostic lacks a concrete delivery edit for %s: %q", executionAlias, output)
 						}
 					} else {
@@ -283,14 +333,26 @@ exit 1
 	}
 }
 
-func executionDeliveryRemedy(output string) bool {
-	// JSON diagnostics may hold the recommendation in a separate field.
-	fileEdit := regexp.MustCompile(`(?i)\b(?:replace|switch|change)\b[^.\n]*\{prompt\}[^.\n]*\{prompt_file\}|\buse\b[^.\n]*\{prompt_file\}[^.\n]*\{prompt\}`)
-	removeInline := regexp.MustCompile(`(?i)\b(?:remove|drop|omit)\b[^.\n]*\{prompt\}`)
-	addStdin := regexp.MustCompile(`(?i)\b(?:add|list|include|register)\b[^.\n]*agent\.stdin\b`)
-	for _, part := range strings.Split(output, "\n") {
-		if strings.Contains(part, executionAlias) && (fileEdit.MatchString(part) || removeInline.MatchString(part) && addStdin.MatchString(part)) {
-			return true
+func executionDeliveryRemedy(plain string, diagnostic map[string]json.RawMessage) bool {
+	fileEdit := regexp.MustCompile(`(?i)\b(?:replace|switch|change)\b.*\{prompt\}.*\{prompt_file\}|\buse\b.*\{prompt_file\}.*\{prompt\}`)
+	removeInline := regexp.MustCompile(`(?i)\b(?:remove|drop|omit)\b.*\{prompt\}`)
+	addStdin := regexp.MustCompile(`(?i)\b(?:add|list|include|register)\b.*agent\.stdin\b`)
+	alias := regexp.MustCompile(`(?:^|[^[:alnum:]_-])` + regexp.QuoteMeta(executionAlias) + `(?:$|[^[:alnum:]_-])`)
+	fields := []string{plain}
+	if diagnostic != nil {
+		fields = executionTextFields(diagnostic)
+		var rows []map[string]json.RawMessage
+		if json.Unmarshal(diagnostic["outcomes"], &rows) == nil {
+			for _, row := range rows {
+				fields = append(fields, executionTextFields(row)...)
+			}
+		}
+	}
+	for _, field := range fields {
+		for _, sentence := range strings.Split(strings.ReplaceAll(field, ". ", "\n"), "\n") {
+			if alias.MatchString(sentence) && (fileEdit.MatchString(sentence) || removeInline.MatchString(sentence) && addStdin.MatchString(sentence)) {
+				return true
+			}
 		}
 	}
 	return false
@@ -374,6 +436,7 @@ func Test_APP_176_APP_178_BlockedRunRetainsOrderedOutcomesAndPendingPartition(t 
 				expectedPhaseOutcome{"audit", "auditor", "changes/0002-beta.md", betaRun, "held", 1, runner.OutcomeSuccess, runner.ActionAdvance, ""},
 				expectedPhaseOutcome{"impl", "worker", "changes/0002-beta.md", betaRun, "", 1, runner.OutcomeSuccess, runner.ActionApplied, ""},
 			)
+			assertCoverageRetryDetails(t, stderr, data, head.Change.Path, phaseLog(head.Run, "evals", 1))
 			assertExecutionQueue(t, stderr, data, "no_eligible", &want, 1)
 			for _, command := range []string{"next", "run", "status"} {
 				status, out, stderr := runNextCLI(t, bin, f.root, append([]string{command}, format...)...)

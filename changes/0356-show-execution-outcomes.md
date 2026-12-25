@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: app
-phase: evals
+phase: audit
 run: 20261225T074843-f84fe87447f2cbcd514a4e34
 ---
 
@@ -77,6 +77,7 @@ results, `entry.go` in the same directory for structured diagnostics, and
 
 - evals 2026-12-25T08:09:57.91783767Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=468 failing=24 passing=444
 - audit 2026-12-25T08:29:20.052494533Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- evals 2026-12-25T08:48:35.822297715Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=468 failing=24 passing=444
 
 ## Audit
 
