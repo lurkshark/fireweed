@@ -1,6 +1,6 @@
 ---
 module: app
-phase: audit
+phase: impl
 run: 20261225T051642-9269556746b21cd0a17ff9e3
 ---
 
@@ -66,4 +66,8 @@ for the queue rows and `packages/app/internal/entry/entry.go` and
 ## Provenance
 
 - evals 2026-12-25T05:35:54.071188709Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=444 failing=17 passing=427
+- audit 2026-12-25T05:36:08.23726096Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked APP-173, APP-174, APP-175
