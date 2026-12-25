@@ -1,7 +1,7 @@
 ---
-audit_rounds: 1
+audit_rounds: 2
 module: app
-phase: audit
+phase: evals
 run: 20261225T074843-f84fe87447f2cbcd514a4e34
 ---
 
@@ -78,9 +78,8 @@ results, `entry.go` in the same directory for structured diagnostics, and
 - evals 2026-12-25T08:09:57.91783767Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=468 failing=24 passing=444
 - audit 2026-12-25T08:29:20.052494533Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-25T08:48:35.822297715Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=468 failing=24 passing=444
+- audit 2026-12-25T08:48:55.649225273Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
 ## Audit
 
-- APP-176: "alias, attempt, cause, claim, remedy" — A failed retry can omit its specific cause and remedy from both its text line and its JSON outcome. The assertions accept the cause and guidance in the primary diagnostic alone.
-- APP-177: "a concrete edit to that alias" — A JSON diagnostic can recommend replacing {prompt} with {prompt_file} for worker and still pass when a separate outcome on the same line names the selected alias cue-legacy.
-- APP-178: "preserving existing schema-1 fields and reporting unavailable" — Plain next and run output can say “queue state unavailable” and report zero pending changes. No assertion requires the output to identify the pending counts themselves as unavailable.
+- APP-177: "a concrete edit to that alias" — Both formats accept “cue-legacy failed, replace {prompt} with {prompt_file} in agent.commands.worker.” The assertion requires cue-legacy in the same sentence as the edit but does not require the edit to target cue-legacy.
