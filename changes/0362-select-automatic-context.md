@@ -2,7 +2,6 @@
 bases:
     RUN-013: d3f1d4b1
     RUN-022: 9018a1b8
-blocked: 'audit verification failed after 2 attempts: audit requires Checked IDs and No findings'
 module: runner
 phase: audit
 run: 20261225T191950-f5dd81b786b8046f9317d00b
