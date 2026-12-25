@@ -1,6 +1,6 @@
 ---
 module: workflow
-phase: audit
+phase: impl
 run: 20261225T032112-e75c4f9f0bdddb03e35fa1c8
 ---
 
@@ -83,4 +83,8 @@ against the recovery stub and the existing Status implementation.
 ## Provenance
 
 - evals 2026-12-25T03:33:07.053004786Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=275 failing=17 passing=258
+- audit 2026-12-25T03:33:24.08733075Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked FLOW-151, FLOW-152, FLOW-153, FLOW-154, FLOW-155, FLOW-156
