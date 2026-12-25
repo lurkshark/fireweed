@@ -130,6 +130,7 @@ func saveAttemptRef(root, slug, oid string) (string, error) {
 }
 
 type savedAttempt struct {
+	base  string
 	doc   contracts.Document
 	patch string
 }
@@ -144,21 +145,7 @@ func loadAttempt(root string, change project.Change, number int) (savedAttempt, 
 	if !exists {
 		return saved, failure("P01", name, "saved attempt not found: %s", name)
 	}
-	data, err := gitstore.ReadAt(root, oid, change.Path)
-	if err != nil {
-		return saved, coded("P01", name, err)
-	}
-	saved.doc, err = contracts.ParseDocument(string(data))
-	if err != nil {
-		return saved, coded("P01", name, err)
-	}
-	for _, key := range []string{"phase", "run"} {
-		if str(saved.doc.Frontmatter[key]) != str(change.Document.Frontmatter[key]) {
-			return saved, failure("P01", name, "saved attempt has a different %s: %s", key, name)
-		}
-	}
-	saved.patch, err = git(root, "diff", "--binary", "--no-renames", "--no-ext-diff", oid+"^", oid,
-		"--", ".", ":(exclude,top)"+change.Path, excludeRuns)
+	saved, err = readAttempt(root, change, name, oid)
 	if err != nil {
 		return saved, coded("P01", name, err)
 	}
@@ -171,17 +158,46 @@ func loadAttempt(root string, change project.Change, number int) (savedAttempt, 
 	return saved, nil
 }
 
-func restoreAttempt(root string, change project.Change, saved savedAttempt) error {
-	doc := change.Document
+func readAttempt(root string, change project.Change, name, oid string) (savedAttempt, error) {
+	var saved savedAttempt
+	data, err := gitstore.ReadAt(root, oid, change.Path)
+	if err != nil {
+		return saved, err
+	}
+	saved.doc, err = contracts.ParseDocument(string(data))
+	if err != nil {
+		return saved, err
+	}
+	for _, key := range []string{"phase", "run"} {
+		if str(saved.doc.Frontmatter[key]) != str(change.Document.Frontmatter[key]) {
+			return saved, fmt.Errorf("saved attempt has a different %s: %s", key, name)
+		}
+	}
+	parent, err := git(root, "rev-parse", "--verify", oid+"^")
+	if err != nil {
+		return saved, err
+	}
+	saved.base = strings.TrimSpace(parent)
+	saved.patch, err = git(root, "diff", "--binary", "--no-renames", "--no-ext-diff", saved.base, oid,
+		"--", ".", ":(exclude,top)"+change.Path, excludeRuns)
+	return saved, err
+}
+
+func restoreAttemptDocument(doc, saved contracts.Document) contracts.Document {
 	editable := []string{"Decisions", "Questions", "Notes"}
 	if str(doc.Frontmatter["phase"]) == "audit" {
 		editable = []string{"Audit"}
 	}
 	for _, name := range editable {
-		if content, found := contracts.Section(saved.doc.Body, name); found {
+		if content, found := contracts.Section(saved.Body, name); found {
 			doc.Body = contracts.ReplaceSection(doc.Body, name, content)
 		}
 	}
+	return doc
+}
+
+func restoreAttempt(root string, change project.Change, saved savedAttempt) error {
+	doc := restoreAttemptDocument(change.Document, saved.doc)
 	if err := writeDocument(root, change.Path, doc); err != nil {
 		return err
 	}

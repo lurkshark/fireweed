@@ -368,7 +368,10 @@ func Test_APP_118_APP_119_APP_120_APP_121_APP_122_APP_123_APP_124_APP_125_Status
 			statusEqualField(t, zones, key, want)
 		}
 	}
-	queue := statusRows(t, data["queue"], "slug", "path", "module", "phase", "blocked", "audit_rounds", "waiting_on", "waiting_rule")
+	var queue []map[string]json.RawMessage
+	if err := json.Unmarshal(data["queue"], &queue); err != nil || queue == nil {
+		t.Fatalf("queue=%s; want array: %v", data["queue"], err)
+	}
 	if len(queue) != len(report.Queue) {
 		t.Fatalf("queue=%d; want %d", len(queue), len(report.Queue))
 	}

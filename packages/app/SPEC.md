@@ -675,8 +675,25 @@ restricted audit and implementation prompt of at least 2 MiB exactly on
 stdin without a prompt-sized argument or environment entry, and complete the
 change when the agents and checks succeed.
 
-## Decisions
+### APP-173
+For each blocked change, status MUST include the saved attempt numbers,
+compatibility and reasons from workflow.Status in text and schema-1 queue
+rows. It MUST show a usable recover command for a compatible attempt, or
+explain why none is available.
 
+### APP-174
+`recover <change> --attempt N --reason TEXT` MUST invoke workflow.Recover
+from the discovered project root. On success it MUST return exit 0 with
+change, run, held phase, attempt and next verification action in plain
+output or schema-1 object data.
+
+### APP-175
+recover MUST reject a missing, repeated or invalid option, nonpositive
+attempt or blank reason with corrective U01 and exit 2 before mutation. It
+MUST return exit 2 for lookup or configuration errors and 1 for lifecycle
+refusal, preserving cause codes and null JSON failure data.
+
+## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
 no new timeout flag is introduced. Successful doctor JSON checks use fields name,
@@ -692,3 +709,7 @@ read from go.mod when present and is otherwise empty.
 plain output labels each section and identifies undated entries explicitly.
 
 - init-prompt-file-commands: Local recipes use recipe.yaml metadata, recipe.md instructions and a files/ project-relative payload; none uses empty language defaults and a generic module scaffold.
+
+- recover-command: Blocked status JSON rows use `saved_attempts` with `number`, `compatible`
+and `reason` per attempt, and provide `recover_command` or `recovery_reason`.
+Recover success JSON uses `change`, `run`, `phase`, `attempt` and `next_action`.

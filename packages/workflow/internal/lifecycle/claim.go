@@ -24,12 +24,13 @@ import (
 )
 
 type claim struct {
-	Worktree   string         `json:"worktree"`
-	Slug       string         `json:"change"`
-	Path       string         `json:"path"`
-	Base       string         `json:"base"`
-	Approved   string         `json:"approved"`
-	Projection snapshotRecord `json:"projection"`
+	Worktree   string           `json:"worktree"`
+	Slug       string           `json:"change"`
+	Path       string           `json:"path"`
+	Base       string           `json:"base"`
+	Approved   string           `json:"approved"`
+	Projection snapshotRecord   `json:"projection"`
+	Recovery   *pendingRecovery `json:"recovery,omitempty"`
 }
 
 func encodeClaim(root string, c claim) (string, error) {
@@ -249,6 +250,9 @@ func loadHeldApproval(root, selector string) (model.State, claim, error) {
 		}
 		state.ClaimOID = oid
 	}
+	if held.Recovery != nil {
+		return state, held, failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+	}
 	state.Head, state.PhaseBase = repo.Head, held.Base
 	state.Snapshot, err = held.snapshot(repo.Root)
 	if err != nil {
@@ -282,6 +286,9 @@ func Release(root, selector string) error {
 		if oid == "" {
 			return failure("P02", "", "worktree holds no change")
 		}
+		if held.Recovery != nil {
+			return failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+		}
 		return releaseClaim(repo.Root, held.Slug, oid)
 	}
 	paths, err := changePaths(repo.Root, "", pendingDir)
@@ -306,6 +313,9 @@ func Release(root, selector string) error {
 	}
 	if held.Worktree != repo.Root || held.Path != ch.Path {
 		return failure("P02", ch.Slug, "claim belongs to another worktree or change")
+	}
+	if held.Recovery != nil {
+		return failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
 	}
 	return releaseClaim(repo.Root, ch.Slug, oid)
 }
@@ -444,29 +454,8 @@ func start(root, selector string, attempt int) (model.State, error) {
 	if err != nil {
 		return state, err
 	}
-	local, shared, err := baseRefs(state.Snapshot)
-	if err != nil {
+	if err := checkStartBase(&state); err != nil {
 		return state, err
-	}
-	count, err := unapprovedCount(root, repo.Head, shared)
-	if err != nil {
-		return state, err
-	}
-	limit := integer(mapping(state.Snapshot.Config["authoring"])["max_unapproved"], 5)
-	if count >= limit {
-		d := project.Diagnostic{Code: "P07", Path: change.Path, Message: fmt.Sprintf("%d unapproved applied changes reaches the limit of %d", count, limit)}
-		state.Diagnostics = append(state.Diagnostics, d)
-		return state, diagnosticError(d)
-	}
-	if !atRevision(root, local, change.Path) && !atRevision(root, shared, change.Path) {
-		state.Diagnostics = append(state.Diagnostics, warning("P04", change.Path, "change is absent from the local and shared base"))
-	}
-	if _, err := git(root, "merge-base", "--is-ancestor", shared, repo.Head); err != nil {
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
-			return state, fmt.Errorf("check ancestry of base ref %s: %w", shared, err)
-		}
-		state.Diagnostics = append(state.Diagnostics, warning("P05", change.Path, "HEAD is missing the tip of %s. The queue may be stale.", shared))
 	}
 	if regenerate {
 		latest, err := latestImplementation(root, change.Module)
@@ -548,6 +537,35 @@ func start(root, selector string, attempt int) (model.State, error) {
 	}
 	state.Change, err = readChange(root, "", change)
 	return state, err
+}
+
+func checkStartBase(state *model.State) error {
+	root, file := state.Snapshot.Root, state.Change.Path
+	local, shared, err := baseRefs(state.Snapshot)
+	if err != nil {
+		return err
+	}
+	count, err := unapprovedCount(root, state.Head, shared)
+	if err != nil {
+		return err
+	}
+	limit := integer(mapping(state.Snapshot.Config["authoring"])["max_unapproved"], 5)
+	if count >= limit {
+		d := project.Diagnostic{Code: "P07", Path: file, Message: fmt.Sprintf("%d unapproved applied changes reaches the limit of %d", count, limit)}
+		state.Diagnostics = append(state.Diagnostics, d)
+		return diagnosticError(d)
+	}
+	if !atRevision(root, local, file) && !atRevision(root, shared, file) {
+		state.Diagnostics = append(state.Diagnostics, warning("P04", file, "change is absent from the local and shared base"))
+	}
+	if _, err := git(root, "merge-base", "--is-ancestor", shared, state.Head); err != nil {
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.ExitCode() != 1 {
+			return fmt.Errorf("check ancestry of base ref %s: %w", shared, err)
+		}
+		state.Diagnostics = append(state.Diagnostics, warning("P05", file, "HEAD is missing the tip of %s. The queue may be stale.", shared))
+	}
+	return nil
 }
 
 func initialPhase(change project.Change) string {

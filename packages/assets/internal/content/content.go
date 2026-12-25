@@ -32,7 +32,7 @@ Setup         init, doctor
 Authoring     new-module, new-change, stamp
 Reading       list, status, show, modules, context
 Checks        check, coverage, check-commits, ci, pr-body
-Lifecycle     start, verify, done, next, run, release, commits, abandon
+Lifecycle     start, recover, verify, done, next, run, release, commits, abandon
 Regeneration  drill
 Maintenance   gc, migrate, agents-md
 Information   help, version, explain, playbook
