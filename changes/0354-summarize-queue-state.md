@@ -1,6 +1,6 @@
 ---
 module: workflow
-phase: audit
+phase: impl
 run: 20261225T055624-09cc32aa412d451380b7f2d7
 ---
 
@@ -49,7 +49,11 @@ The FLOW-157 and FLOW-158 evals fail on the zero counts returned by the
 temporary stub. Implement the classification in
 `packages/workflow/internal/lifecycle/queue_summary.go` and populate the
 same counts in `packages/workflow/internal/lifecycle/status.go`.
+## Audit
+
+No findings; checked FLOW-157, FLOW-158
 ## Provenance
 
 - evals 2026-12-25T06:04:21.829014894Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=277 failing=2 passing=275
+- audit 2026-12-25T06:04:43.613759608Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
