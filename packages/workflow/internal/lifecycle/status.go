@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,6 +36,9 @@ func Status(root string) (model.StatusReport, error) {
 	}
 	result.Queue, err = queuedStatus(root, queue)
 	if err != nil {
+		return result, err
+	}
+	if err := statusRecovery(repo, queue, result.Queue); err != nil {
 		return result, err
 	}
 	result.Quarantines, result.BoundaryOptOuts, err = exceptions(snapshot)
@@ -74,6 +78,59 @@ func Status(root string) (model.StatusReport, error) {
 		result.Diagnostics = append(result.Diagnostics, d)
 	}
 	return result, err
+}
+
+func statusRecovery(repo gitstore.Repository, queue []project.Change, entries []model.StatusEntry) error {
+	held, _, _ := ownedClaim(repo.Root)
+	for i, change := range queue {
+		entry := &entries[i]
+		if held.Recovery != nil && held.Path == change.Path {
+			entry.PendingRecovery = held.Recovery.Attempt
+		}
+		if entry.Blocked == "" {
+			continue
+		}
+		prefix := attemptsPrefix + change.Slug + "/"
+		attempts, err := refs(repo.Root, prefix)
+		if err != nil {
+			return err
+		}
+		if len(attempts) == 0 {
+			continue
+		}
+		state := model.State{Head: repo.Head, Change: change, Phase: entry.Phase,
+			Run: str(change.Document.Frontmatter["run"])}
+		inputErr := supported(state)
+		if inputErr == nil && state.Run == "" {
+			inputErr = fmt.Errorf("blocked change has no recorded run")
+		}
+		if inputErr == nil {
+			inputErr = recoveryStaticError(repo.Root, change.Path)
+		}
+		if inputErr == nil {
+			state.Snapshot, inputErr = project.Project(repo.Root, change.Path)
+		}
+		for _, attempt := range attempts {
+			value := strings.TrimPrefix(attempt.name, prefix)
+			number, err := strconv.Atoi(value)
+			if err != nil || number <= 0 || strconv.Itoa(number) != value {
+				continue
+			}
+			err = inputErr
+			if err == nil {
+				_, err = compatibleAttempt(state, attempt)
+			}
+			saved := model.SavedAttempt{Number: number, Compatible: err == nil}
+			if err != nil {
+				saved.Reason = err.Error()
+			}
+			entry.SavedAttempts = append(entry.SavedAttempts, saved)
+		}
+		slices.SortFunc(entry.SavedAttempts, func(a, b model.SavedAttempt) int {
+			return cmp.Compare(a.Number, b.Number)
+		})
+	}
+	return nil
 }
 
 func exceptions(snapshot project.Snapshot) ([]model.Quarantine, []model.BoundaryOptOut, error) {
