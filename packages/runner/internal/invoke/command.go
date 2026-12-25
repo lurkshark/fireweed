@@ -3,6 +3,7 @@ package invoke
 import (
 	"fmt"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/project"
@@ -37,6 +38,27 @@ func Strings(value any) ([]string, error) {
 func Name(config map[string]any, role string) string {
 	command, _, _ := project.ResolveAgentCommand(config, role, "")
 	return CommandName(command)
+}
+
+func RequireIndependent(config map[string]any, candidate project.AgentProfile, worker string) error {
+	if worker == "" {
+		worker, _ = Mapping(config["agent"])["default"].(string)
+	}
+	command, _, err := project.ResolveAgentCommand(config, "worker", worker)
+	if err != nil {
+		return err
+	}
+	commandArgs := func(command any) []string {
+		if shell, ok := command.(string); ok {
+			command = strings.TrimSpace(shell)
+		}
+		args, _ := Args(command)
+		return args
+	}
+	if candidate.Alias == worker || slices.Equal(commandArgs(candidate.Command), commandArgs(command)) {
+		return fmt.Errorf("agent %q shares the implementation worker's alias or command", candidate.Alias)
+	}
+	return nil
 }
 
 func CommandName(command any) string {
