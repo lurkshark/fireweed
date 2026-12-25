@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: app
-phase: audit
+phase: impl
 run: 20261225T214334-ef103e5ecfb681e927fbadfb
 ---
 
@@ -47,8 +47,8 @@ unchanged.
 - evals 2026-12-25T22:00:24.062144012Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=493 failing=4 passing=489
 - audit 2026-12-25T22:01:10.382173814Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-25T22:12:18.98005095Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=493 failing=4 passing=489
+- audit 2026-12-25T22:12:33.890826828Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
 ## Audit
 
-- APP-183: "failing module, testcase, referenced IDs and available failure detail" — Both modes search the combined diagnostics for failure details. The assertions would accept “downstream payload rejected” on ReadBack and “unexpected readback” on RoundTrip.
-- APP-184: "It MUST retain full result data in JSON" — The only State.Change field asserted in the success JSON is Path. Omitting the module alpha and the assigned Added item ALP-002 would still pass.
+No findings; checked APP-183, APP-184
