@@ -36,6 +36,11 @@ func block(state model.State, held claim, reason, questions string) (model.Block
 	if _, err := verifyApproval(state, held, questions != ""); err != nil {
 		return result, err
 	}
+	return saveBlock(state, held, reason, questions, nil)
+}
+
+func saveBlock(state model.State, held claim, reason, questions string, challenge *model.Challenge) (model.BlockResult, error) {
+	result := model.BlockResult{State: state}
 	root := state.Snapshot.Root
 	doc, err := held.approvedDocument()
 	if err != nil {
@@ -45,6 +50,25 @@ func block(state model.State, held claim, reason, questions string) (model.Block
 	if questions != "" {
 		doc.Body = contracts.ReplaceSection(doc.Body, "Questions", questions)
 	}
+	subject := "save attempt: " + numberedName(state.Change)
+	if challenge != nil {
+		subject = challengeAttemptSubject + numberedName(state.Change)
+	}
+	attempt, err := snapshotWorktree(root, state.PhaseBase, subject)
+	if err != nil {
+		return result, err
+	}
+	attemptRef, err := saveAttemptRef(root, state.Change.Slug, attempt)
+	if err != nil {
+		return result, err
+	}
+	result.AttemptRef, result.AttemptOID = attemptRef, attempt
+	if challenge != nil {
+		doc.Frontmatter[pendingChallengeField] = map[string]any{
+			"id": challenge.ID, "path": challenge.Path,
+			"attempt_ref": attemptRef, "attempt_oid": attempt,
+		}
+	}
 	change, err := parseChange(state.Change, doc)
 	if err != nil {
 		return result, err
@@ -53,29 +77,8 @@ func block(state model.State, held claim, reason, questions string) (model.Block
 	if err != nil {
 		return result, err
 	}
-	attempt, err := snapshotWorktree(root, state.PhaseBase, "save attempt: "+numberedName(change))
-	if err != nil {
-		return result, err
-	}
 	blockCommit, err := blockCommit(root, state.PhaseBase, change, rendered)
 	if err != nil {
-		return result, err
-	}
-	attemptRef, err := saveAttemptRef(root, change.Slug, attempt)
-	if err != nil {
-		return result, err
-	}
-	result.AttemptRef, result.AttemptOID = attemptRef, attempt
-
-	// Restore tracked and staged paths and remove new step files. The run
-	// directory remains outside both the attempt and the restoration.
-	if _, err := git(root, "restore", "--staged", "--worktree", "--source", state.PhaseBase, "--", ".", excludeRuns); err != nil {
-		return result, err
-	}
-	if _, err := git(root, "clean", "-fd", "--", ".", excludeRuns); err != nil {
-		return result, err
-	}
-	if err := writeFile(disk(root, change.Path), []byte(rendered)); err != nil {
 		return result, err
 	}
 	if err := publish(root, state.PhaseBase, blockCommit, claimsPrefix+held.Slug, state.ClaimOID, ""); err != nil {
@@ -83,7 +86,17 @@ func block(state model.State, held claim, reason, questions string) (model.Block
 	}
 	result.State.Change = change
 	result.State.Head, result.State.PhaseBase, result.State.ClaimOID = blockCommit, blockCommit, ""
-	_, err = git(root, "reset", "-q", blockCommit, "--", ".")
+
+	// Restore tracked and staged paths and remove new step files. The run
+	// directory remains outside both the attempt and the restoration.
+	if _, err := git(root, "restore", "--staged", "--worktree", "--source", blockCommit, "--", ".", excludeRuns); err != nil {
+		return result, err
+	}
+	if _, err := git(root, "clean", "-fd", "--", ".", excludeRuns); err != nil {
+		return result, err
+	}
+	// Unstage any generated artifacts without touching their contents.
+	_, err = git(root, "reset", "-q", blockCommit, "--", runsDir)
 	return result, err
 }
 
@@ -171,6 +184,20 @@ func readAttempt(root string, change project.Change, name, oid string) (savedAtt
 	for _, key := range []string{"phase", "run"} {
 		if str(saved.doc.Frontmatter[key]) != str(change.Document.Frontmatter[key]) {
 			return saved, fmt.Errorf("saved attempt has a different %s: %s", key, name)
+		}
+	}
+	if str(saved.doc.Frontmatter["phase"]) == "impl" {
+		notes := section(saved.doc, "Notes")
+		if fences := challengeFences(notes); len(fences) == 1 && fences[0].end != 0 {
+			subject, err := git(root, "show", "-s", "--format=%s", oid)
+			if err != nil {
+				return saved, err
+			}
+			if strings.TrimSuffix(subject, "\n") == challengeAttemptSubject+numberedName(change) {
+				// Replay the ordinary Notes while keeping the challenge in saved evidence.
+				fence := fences[0]
+				saved.doc.Body = contracts.ReplaceSection(saved.doc.Body, "Notes", notes[:fence.start]+notes[fence.end:])
+			}
 		}
 	}
 	parent, err := git(root, "rev-parse", "--verify", oid+"^")

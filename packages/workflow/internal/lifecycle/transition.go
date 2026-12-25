@@ -31,7 +31,14 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 	}
 	reason := strings.TrimSpace(str(state.Change.Document.Frontmatter["blocked"]))
 	questions := section(state.Change.Document, "Questions")
-	if state.Phase != "audit" && reason != "" && strings.TrimSpace(questions) != "" {
+	declaringBlock := reason != "" && strings.TrimSpace(questions) != ""
+	if state.Phase == "impl" {
+		notes := section(state.Change.Document, "Notes")
+		if fences := challengeFences(notes); len(fences) > 0 {
+			return submitChallenge(result, held, declaringBlock, notes, fences)
+		}
+	}
+	if state.Phase != "audit" && declaringBlock {
 		blocked, err := block(state, held, reason, questions)
 		result.State = blocked.State
 		if err != nil {

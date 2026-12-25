@@ -636,6 +636,27 @@ eligible entries and from a queue with eligible work. Its waiting
 classification MUST follow FLOW-102 through FLOW-105 even when earlier
 pending graph edits affect dependencies.
 
+### FLOW-159
+For a held spec or fix implementation with a passed audit, Done MUST
+recognize a fenced JSON object labelled fireweed-challenge in Notes naming
+an enforced change ID, eval path, assertion, expected and observed values
+and reproduction evidence. It MUST reject missing fields, unknown
+obligations or paths outside the target eval zone with P01 and retain normal
+approval and zone checks.
+
+### FLOW-160
+On a valid challenge Done MUST save the full implementation under FLOW-064,
+restore the phase base and release the claim with a P06 review block. It
+MUST commit the dispute identity and attempt reference without copying
+implementation evidence into ordinary audit inputs. It MUST preserve the
+original run, approved obligations, audit and Provenance.
+
+### FLOW-161
+Status and saved challenge lookup MUST expose the pending review and
+identify its saved attempt. Ordinary recovery and phase advancement MUST
+refuse to bypass pending review with P06. Lookup MUST distinguish missing or
+mismatched evidence with P01.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.

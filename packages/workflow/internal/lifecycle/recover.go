@@ -45,6 +45,9 @@ func Recover(ctx context.Context, request model.RecoverRequest) (model.State, er
 	if path.Dir(identity.Path) != pendingDir {
 		return state, failure("P01", identity.Path, "recovery requires a pending change")
 	}
+	if err := checkPendingReview(root, repo.Head, identity); err != nil {
+		return state, err
+	}
 	held, claimOID, err := recoveryClaim(root, identity)
 	if err != nil {
 		return state, err

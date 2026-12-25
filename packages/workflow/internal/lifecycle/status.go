@@ -104,7 +104,12 @@ func statusRecovery(repo gitstore.Repository, queue []project.Change, entries []
 		}
 		state := model.State{Head: repo.Head, Change: change, Phase: entry.Phase,
 			Run: str(change.Document.Frontmatter["run"])}
-		inputErr := supported(state)
+		var inputErr error
+		if entry.PendingChallenge != nil {
+			inputErr = pendingReviewError(change.Path)
+		} else {
+			inputErr = supported(state)
+		}
 		if inputErr == nil && state.Run == "" {
 			inputErr = fmt.Errorf("blocked change has no recorded run")
 		}
