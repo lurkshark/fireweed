@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: workflow
-phase: audit
+phase: impl
 run: 20261225T092948-cca28616675644a2b7767f42
 ---
 
@@ -79,10 +79,11 @@ can use `status.go`, `claim.go`, `recover.go` and `attempt.go` in the same
 directory.
 ## Audit
 
-- FLOW-160: "MUST commit the dispute identity and attempt reference" — The eval checks the ID, eval path, attempt ref and OID returned by Done and Status, but never asserts that the review-block commit itself records them. Storing them only in local state would satisfy those checks.
+No findings; checked FLOW-159, FLOW-160, FLOW-161
 ## Provenance
 
 - evals 2026-12-25T09:42:36.495450365Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=298 failing=17 passing=281
 - audit 2026-12-25T09:42:55.016086754Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-25T09:49:00.439976031Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=298 failing=17 passing=281
+- audit 2026-12-25T09:49:17.242466297Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
