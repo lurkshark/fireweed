@@ -1,5 +1,7 @@
 ---
 module: workflow
+phase: audit
+run: 20261225T055624-09cc32aa412d451380b7f2d7
 ---
 
 ## Motivation
@@ -17,13 +19,13 @@ the pending total. Keep archive and invocation counts separate.
 
 ## Added
 
-### new:queue-partition
+### FLOW-157
 QueueSummary and Status MUST count each pending change once, as blocked for
 a recorded block, otherwise active for a live claim, waiting for a projected
 blocking rule, or eligible otherwise. They MUST exclude archives and report
 the sum as the pending total.
 
-### new:queue-availability
+### FLOW-158
 QueueSummary MUST distinguish an empty queue from pending work with no
 eligible entries and from a queue with eligible work. Its waiting
 classification MUST follow FLOW-102 through FLOW-105 even when earlier
@@ -42,3 +44,12 @@ interface waits, a linked worktree claim and independent work. Cover a
 released committed phase and an empty queue. Eligible here describes queue
 order and blockers before approval admission. Preserve held-snapshot
 admission when live files are invalid.
+
+The FLOW-157 and FLOW-158 evals fail on the zero counts returned by the
+temporary stub. Implement the classification in
+`packages/workflow/internal/lifecycle/queue_summary.go` and populate the
+same counts in `packages/workflow/internal/lifecycle/status.go`.
+## Provenance
+
+- evals 2026-12-25T06:04:21.829014894Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=277 failing=2 passing=275
+

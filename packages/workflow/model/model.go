@@ -56,9 +56,18 @@ type CostSnapshot struct {
 	Diagnostics []project.Diagnostic
 }
 
+type QueueCounts struct {
+	Eligible int
+	Active   int
+	Waiting  int
+	Blocked  int
+	Total    int
+}
+
 type StatusReport struct {
 	Modules         []project.Module
 	Queue           []StatusEntry
+	QueueSummary    QueueCounts
 	Quarantines     []Quarantine
 	BoundaryOptOuts []BoundaryOptOut
 	DriftSinceDrill map[string]int
