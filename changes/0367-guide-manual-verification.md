@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: audit
+phase: impl
 run: 20261225T222248-a9c41b34d6534fe81fc78d77
 ---
 
@@ -44,4 +44,8 @@ The implementation step can update both help pages in
 ## Provenance
 
 - evals 2026-12-25T22:26:46.923123497Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=191 failing=3 passing=188
+- audit 2026-12-25T22:26:58.940006972Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked AST-092
