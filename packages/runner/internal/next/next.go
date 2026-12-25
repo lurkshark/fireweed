@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
@@ -95,6 +96,9 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			if err != nil {
 				return result, err
 			}
+			if _, correcting := state.Change.Document.Frontmatter["eval_correction"]; state.Phase == "evals" && correcting {
+				prompt += "\nFollow the rationale in the change's Challenge review section when correcting the disputed assertion.\n"
+			}
 		}
 		for {
 			if ctx.Err() != nil {
@@ -161,7 +165,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				priorAttempts := attemptsBeforeWorkerBlock(ctx, state)
 				done, err = workflow.Done(ctx, workflow.Request{
 					Root: state.Snapshot.Root, Change: state.Change.Path, Bin: request.Bin,
-					Agent: invoke.Name(config, role), Timeout: timeout,
+					Agent: invoke.Name(config, role), AgentAlias: agent.Alias, Timeout: timeout,
 				})
 				if done.State.Run != "" {
 					result.State = done.State
@@ -171,6 +175,9 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				}
 				if priorAttempts != nil && err != nil {
 					outcome.SavedRef = newAttemptRef(context.WithoutCancel(ctx), state, priorAttempts)
+				}
+				if done.PendingChallenge != nil {
+					outcome.SavedRef = done.PendingChallenge.AttemptRef
 				}
 			}
 			if err == nil {
@@ -183,6 +190,30 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 					outcome.Kind, outcome.Action = model.OutcomeAuditFindings, model.ActionReturnToEvals
 				case result.State.Phase == "applied":
 					outcome.Action = model.ActionApplied
+				}
+				if state.Phase == "audit" && result.State.Phase == "impl" && result.State.ClaimOID == "" {
+					pending, err := workflow.PendingReplay(state.Snapshot.Root, state.Change.Path)
+					if err != nil {
+						outcome.Action = model.ActionStop
+						return result, err
+					}
+					if pending == nil {
+						outcome.Action = model.ActionStop
+						return result, errors.New("correction audit released the claim without a pending replay")
+					}
+					replayed, err := resumeReplay(ctx, state.Snapshot.Root, state.Change.Path, *pending)
+					if replayed.Run != "" {
+						for _, warning := range warnings {
+							if !slices.Contains(replayed.Diagnostics, warning) {
+								replayed.Diagnostics = append(replayed.Diagnostics, warning)
+							}
+						}
+						result.State = replayed
+					}
+					if err != nil {
+						outcome.Action, outcome.SavedRef = model.ActionStop, pending.AttemptRef
+						return result, err
+					}
 				}
 				break
 			}
@@ -255,6 +286,23 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, po
 		if state.Change.Path == "" {
 			state.Change.Path = approved.Path
 		}
+		if code, _, _ := contracts.ErrorCode(err); code == "P06" {
+			pending, pendingErr := workflow.PendingReplay(approved.Snapshot.Root, approved.Path)
+			if pendingErr != nil {
+				return state, usage, false, pendingErr
+			}
+			if pending != nil {
+				usage, err = policy.UsagePolicy(approved.Snapshot.Config)
+				if err != nil {
+					return state, usage, false, err
+				}
+				replayed, err := resumeReplay(ctx, approved.Snapshot.Root, approved.Path, *pending)
+				if replayed.Run != "" {
+					state = replayed
+				}
+				return state, usage, false, err
+			}
+		}
 		if err == nil {
 			usage, err = policy.UsagePolicy(state.Snapshot.Config)
 		}
@@ -283,11 +331,35 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, po
 	if ctx.Err() != nil {
 		return state, usage, false, context.Cause(ctx)
 	}
+	if _, awaitingReplay := change.Document.Frontmatter["pending_replay"]; awaitingReplay {
+		pending, err := workflow.PendingReplay(snapshot.Root, change.Path)
+		if err != nil {
+			return state, usage, false, err
+		}
+		if pending != nil {
+			state, err = resumeReplay(ctx, snapshot.Root, change.Path, *pending)
+			if state.Change.Path == "" {
+				state.Change = change
+			}
+			return state, usage, false, err
+		}
+	}
 	state, err = workflow.Start(snapshot.Root, change.Path)
 	if state.Change.Path == "" {
 		state.Change = change
 	}
 	return state, usage, false, err
+}
+
+func resumeReplay(ctx context.Context, root, change string, pending workflow.Challenge) (workflow.State, error) {
+	state, err := workflow.ResumeReplay(ctx, root, change)
+	if err != nil {
+		if ctx.Err() != nil && errors.Is(err, ctx.Err()) {
+			err = context.Cause(ctx)
+		}
+		return state, fmt.Errorf("replay of saved attempt %s stopped: %w. Resolve the reported issue and retry Next", pending.AttemptRef, err)
+	}
+	return state, nil
 }
 
 func requireApproval(ctx context.Context, snapshot project.Snapshot, change string) error {

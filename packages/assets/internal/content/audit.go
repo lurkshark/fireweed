@@ -18,11 +18,16 @@ exact clause in double quotes, an em dash with a space on each side, and a
 nonempty explanation of the missing assertion. If a clause is untestable, put
 [untestable] before the ID and explain what prevents an assertion.
 
-On a re-audit, recheck only the IDs with findings in the previous audit. If the
-re-audit passes, copy the full required list for the change into Checked IDs,
-including IDs that already passed.
+On an ordinary re-audit, recheck only the IDs with findings in the previous
+audit. If the re-audit passes, copy the full required list for the change into
+Checked IDs, including IDs that already passed.
 
 For eval_fix, check that corrected tests still assert the listed specs.
+
+After a challenge correction, perform an independent re-audit of only the
+disputed spec ID before Fireweed can replay the saved implementation. Check
+that the corrected eval asserts the spec clause. On a pass, submit the full
+required Checked IDs list, including the IDs whose prior passes still apply.
 
 Use the applicable example below to write the Audit section. Leave out the
 surrounding code fence. For a pass, use the actual checked IDs in your submission.
