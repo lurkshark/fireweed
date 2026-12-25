@@ -406,13 +406,50 @@ Usage
 Argument and option
   <change>            Required slug, filename, or repository-relative path of the
                       first eligible change in the queue.
-  --from-attempt <N>  Restore saved work for the change's current phase from
-                      attempt N, a positive integer.
+  --from-attempt <N>  Restore saved work for an eligible, unblocked change's
+                      current phase from attempt N, a positive integer.
+
+For a blocked change, see fireweed help recover for explicit recovery.
 
 Example
   fireweed start add-balance
 
 See fireweed help context for step inputs and fireweed help verify for checks.
+`,
+	"recover": `Restore a saved attempt for a blocked change and reclaim its recorded phase.
+Fireweed commits the removal of the block and records your recovery reason.
+The restored work still goes through normal phase verification.
+
+Usage
+  fireweed recover <change> --attempt N --reason TEXT [--json]
+
+Argument and options
+  <change>       Required slug, filename, or repository-relative path of a
+                 blocked pending change.
+  --attempt N    Required positive integer identifying a compatible saved attempt.
+  --reason TEXT  Required nonblank reason for recovering the change. Quote a
+                 reason with spaces so it is passed as a single argument.
+
+Run fireweed status to inspect the block and choose a compatible saved attempt.
+Compatibility depends on the recorded run, phase, and current base. If the
+block has no saved attempt, there is no work for recover to restore. Ask the
+change author to review the block reason and any Questions.
+
+To begin recovery, use a clean, unclaimed worktree. The change must be unclaimed
+and first eligible under the ordinary queue rules with its block treated as
+cleared. The shared-base limit on unapproved work still applies.
+
+Example
+  fireweed recover scene-book --attempt 2 --reason "Address the saved audit findings"
+
+If recovery is interrupted, check fireweed status and retry the same command
+from the same worktree with the same attempt number and reason.
+
+After recovery, correct the issue in the restored work and run fireweed verify
+<change>. Use fireweed done <change> to submit the phase through the usual checks.
+
+See fireweed help status to inspect the queue and fireweed help verify for
+the checks on the held phase.
 `,
 	"verify": `Run checks for the current step of a held change in the Git project. Runs
 applicable eval and boundary hooks, and can write run reports. It invokes no
