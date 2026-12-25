@@ -1,7 +1,9 @@
 ---
-module: app
 eval_fix:
     - APP-172
+module: app
+phase: audit
+run: 20261225T022553-ba27ccbcf974e3e2556530af
 ---
 
 ## Motivation
@@ -38,3 +40,7 @@ repair-audit-formatting. A follow-up audited app correction will remove it.
 Never normalize the received bytes or use them to construct expectations.
 Retain the exact worker comparisons, size, isolation, argument, environment,
 padding, completion and archive assertions for both Codex configurations.
+## Provenance
+
+- evals 2026-12-25T02:32:14.17209416Z agent=manual fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=427 failing=0 passing=427
+
