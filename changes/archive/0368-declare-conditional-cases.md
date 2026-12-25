@@ -1,6 +1,6 @@
 ---
 module: project
-phase: impl
+phase: applied
 run: 20261225T230517-0ae419ea079acf32bd22b307
 ---
 
@@ -67,4 +67,5 @@ No findings; checked PRJ-093, PRJ-094, PRJ-095
 
 - evals 2026-12-25T23:11:51.79913326Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=377 failing=23 passing=354
 - audit 2026-12-25T23:12:04.81698087Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-25T23:47:44.507416471Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1675 failing=0 passing=1675
 
