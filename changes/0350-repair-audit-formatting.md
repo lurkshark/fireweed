@@ -1,6 +1,7 @@
 ---
 bases:
     RUN-048: 1777e7f4
+blocked: APP-172 expects the audit prompt without the scope required by RUN-082
 module: runner
 phase: impl
 run: 20261225T014741-4f9efc6d736f8a36f18828dd
@@ -80,3 +81,8 @@ in `packages/runner/internal/next/next.go`.
 ## Audit
 
 No findings; checked RUN-048, RUN-082, RUN-083, RUN-084
+## Questions
+
+Can an audited app eval_fix update APP-172's expected audit prompt to include
+the RUN-082 scope while preserving the exact stdin comparison?
+
