@@ -21,7 +21,7 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-func audit(ctx context.Context, state workflow.State, request model.AgentRequest, feedback string, repair *contracts.MissingAuditExplanationError) (agent model.AgentResult, invoked bool, invocationErr, stepErr error) {
+func audit(ctx context.Context, state workflow.State, request model.AgentRequest, feedback string, repair *contracts.MissingAuditExplanationError) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
 	root, err := os.MkdirTemp("", "fireweed-audit-*")
 	if err != nil {
 		return agent, false, nil, err
@@ -113,7 +113,7 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 		writeAuditRepair(&prompt, repair.Findings)
 	}
 	request.Prompt = prompt.String()
-	agent, invocationErr = invoke.Agent(ctx, request)
+	agent, invocationErr = invoke.Attempt(ctx, request)
 	stepErr = importAudit(root, source, changePath, inputs, repair)
 	return agent, true, invocationErr, stepErr
 }

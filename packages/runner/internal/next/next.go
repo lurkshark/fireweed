@@ -38,8 +38,15 @@ func Run(ctx context.Context, request model.NextRequest) (model.NextResult, erro
 	return WithBudget(ctx, request, &policy.Budget{})
 }
 
-func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.Budget) (model.NextResult, error) {
-	var result model.NextResult
+func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.Budget) (result model.NextResult, err error) {
+	defer func() {
+		if result.State.Phase == "applied" {
+			result.Queue.Applied = 1
+		}
+		if pending, err := workflow.QueueSummary(request.Root); err == nil {
+			result.Queue.Pending, result.Queue.Available = pending, true
+		}
+	}()
 	state, usage, empty, err := acquire(ctx, request)
 	result.State, result.Empty = state, empty
 	if err != nil || empty {
@@ -67,7 +74,9 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 		case "evals":
 			if evalsAttempts == maxAttempts {
 				cause := fmt.Errorf("evals attempt allowance exhausted after %d attempts", maxAttempts)
-				ref, err := blockStep(&result, warnings, cause.Error())
+				// The preceding audit returned to evals, but no worker attempt remains.
+				outcome := &result.Outcomes[len(result.Outcomes)-1]
+				ref, err := blockStep(&result, outcome, warnings, cause.Error())
 				if err != nil {
 					return result, policy.WithSecondary(cause, err)
 				}
@@ -95,14 +104,14 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				Snapshot: state.Snapshot, Role: role, Bin: request.Bin, Timeout: request.Timeout,
 				LogRoot: state.Snapshot.Root, Run: state.Run, Phase: state.Phase, Attempt: attempt,
 			}
-			var agent model.AgentResult
+			var agent invoke.AttemptResult
 			var invocationErr, stepErr error
 			var invoked bool
 			if role == "audit" {
 				agent, invoked, invocationErr, stepErr = audit(ctx, state, agentRequest, feedback, repair)
 			} else {
 				agentRequest.Prompt = prompt + feedback
-				agent, invocationErr = invoke.Agent(ctx, agentRequest)
+				agent, invocationErr = invoke.Attempt(ctx, agentRequest)
 				invoked = true
 				var recovered bool
 				recovered, stepErr = recoverHead(state)
@@ -114,14 +123,20 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 					result.State.Head = state.PhaseBase
 				}
 			}
-			if invoked {
-				result.Steps = append(result.Steps, model.StepResult{Phase: state.Phase, Role: role, Agent: agent})
+			if !invoked {
+				return result, stepErr
 			}
+			result.Steps = append(result.Steps, model.StepResult{Phase: state.Phase, Role: role, Agent: agent.AgentResult})
+			result.Outcomes = append(result.Outcomes, phaseOutcome(state, attempt, agent))
+			outcome := &result.Outcomes[len(result.Outcomes)-1]
 			_, rejectedRepair := stepErr.(auditRepairRejection)
 			if stepErr != nil && (!rejectedRepair || invocationErr != nil) {
 				return result, policy.WithSecondary(stepErr, invocationErr)
 			}
 			if ctx.Err() != nil {
+				if agent.Kind == model.OutcomeSuccess {
+					outcome.Kind = interruptionKind(ctx)
+				}
 				return result, context.Cause(ctx)
 			}
 			if invocationErr != nil {
@@ -131,6 +146,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				if err := budget.Wait(ctx, usage); err != nil {
 					return result, err
 				}
+				outcome.Action = model.ActionWait
 				continue
 			}
 
@@ -142,6 +158,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 					return result, timeoutErr
 				}
 				repair = nil
+				priorAttempts := attemptsBeforeWorkerBlock(ctx, state)
 				done, err = workflow.Done(ctx, workflow.Request{
 					Root: state.Snapshot.Root, Change: state.Change.Path, Bin: request.Bin,
 					Agent: invoke.Name(config, role), Timeout: timeout,
@@ -150,26 +167,43 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 					result.State = done.State
 					result.State.Diagnostics = append(result.State.Diagnostics, warnings...)
 					result.State.Diagnostics = append(result.State.Diagnostics, done.Diagnostics...)
+					outcome.ClaimOID = result.State.ClaimOID
+				}
+				if priorAttempts != nil && err != nil {
+					outcome.SavedRef = newAttemptRef(context.WithoutCancel(ctx), state, priorAttempts)
 				}
 			}
 			if err == nil {
 				if state.Phase == "evals" {
 					evalsAttempts = attempt
 				}
+				outcome.Kind, outcome.Action = model.OutcomeSuccess, model.ActionAdvance
+				switch {
+				case state.Phase == "audit" && result.State.Phase == "evals":
+					outcome.Kind, outcome.Action = model.OutcomeAuditFindings, model.ActionReturnToEvals
+				case result.State.Phase == "applied":
+					outcome.Action = model.ActionApplied
+				}
 				break
 			}
 			if ctx.Err() != nil {
+				outcome.Kind = interruptionKind(ctx)
 				return result, context.Cause(ctx)
 			}
 			if !rejectedRepair && !workflow.IsVerificationFailure(err) {
 				if code, _, _ := contracts.ErrorCode(err); code == "P06" && result.State.ClaimOID == "" {
+					if state.Phase == "audit" {
+						outcome.Kind = model.OutcomeAuditFindings
+					}
+					outcome.Action = model.ActionBlocked
 					return result, Blocked{Cause: err}
 				}
 				return result, err
 			}
+			outcome.Kind = model.OutcomeVerificationFailure
 			if attempt == maxAttempts {
 				reason := fmt.Sprintf("%s verification failed after %d attempts: %v", state.Phase, attempt, err)
-				ref, blockErr := blockStep(&result, warnings, reason)
+				ref, blockErr := blockStep(&result, outcome, warnings, reason)
 				if blockErr != nil {
 					return result, policy.WithSecondary(err, blockErr)
 				}
@@ -181,23 +215,29 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				}
 			}
 			feedback = verificationFeedback(done, err)
+			outcome.Action = model.ActionRetry
 			attempt++
 		}
 	}
 	return result, nil
 }
 
-func blockStep(result *model.NextResult, warnings []project.Diagnostic, reason string) (string, error) {
+func blockStep(result *model.NextResult, outcome *model.PhaseOutcome, warnings []project.Diagnostic, reason string) (string, error) {
 	state := result.State
 	block, err := workflow.Block(workflow.BlockRequest{
 		Root: state.Snapshot.Root, Change: state.Change.Path, Reason: reason,
 	})
-	if err != nil {
-		return "", err
+	outcome.SavedRef = block.AttemptRef
+	if err == nil || block.AttemptRef != "" {
+		result.State = block.State
+		result.State.Diagnostics = append(result.State.Diagnostics, warnings...)
+		outcome.ClaimOID = result.State.ClaimOID
 	}
-	result.State = block.State
-	result.State.Diagnostics = append(result.State.Diagnostics, warnings...)
-	return block.AttemptRef, nil
+	outcome.Action = model.ActionStop
+	if err == nil || block.AttemptRef != "" && outcome.ClaimOID == "" {
+		outcome.Action = model.ActionBlocked
+	}
+	return block.AttemptRef, err
 }
 
 func acquire(ctx context.Context, request model.NextRequest) (workflow.State, policy.Usage, bool, error) {
@@ -212,6 +252,9 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, po
 	}
 	if held {
 		state, err = workflow.Current(approved.Snapshot.Root, approved.Path)
+		if state.Change.Path == "" {
+			state.Change.Path = approved.Path
+		}
 		if err == nil {
 			usage, err = policy.UsagePolicy(state.Snapshot.Config)
 		}
@@ -223,6 +266,7 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, po
 		return state, usage, err == nil, err
 	}
 	change := eligible[0]
+	state.Change = change
 	snapshot, err := project.Load(request.Root)
 	if err != nil {
 		return state, usage, false, err
@@ -240,6 +284,9 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, po
 		return state, usage, false, context.Cause(ctx)
 	}
 	state, err = workflow.Start(snapshot.Root, change.Path)
+	if state.Change.Path == "" {
+		state.Change = change
+	}
 	return state, usage, false, err
 }
 

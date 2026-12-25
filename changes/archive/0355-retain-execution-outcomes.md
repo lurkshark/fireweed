@@ -1,6 +1,6 @@
 ---
 module: runner
-phase: impl
+phase: applied
 run: 20261225T064307-795954ebb901bf83c7cc0901
 ---
 
@@ -74,4 +74,5 @@ No findings; checked RUN-085, RUN-086, RUN-087, RUN-088
 
 - evals 2026-12-25T07:01:49.497693305Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=263 failing=14 passing=249
 - audit 2026-12-25T07:02:10.347263106Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-25T07:48:41.100817654Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=707 failing=0 passing=707
 
