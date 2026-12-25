@@ -2,7 +2,7 @@
 eval_fix:
     - APP-172
 module: app
-phase: impl
+phase: applied
 run: 20261225T022553-ba27ccbcf974e3e2556530af
 ---
 
@@ -44,6 +44,7 @@ padding, completion and archive assertions for both Codex configurations.
 
 - evals 2026-12-25T02:32:14.17209416Z agent=manual fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=427 failing=0 passing=427
 - audit 2026-12-25T02:32:35.987883725Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-25T02:46:22.225613417Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=427 failing=0 passing=427
 
 ## Audit
 
