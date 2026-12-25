@@ -3,7 +3,7 @@ audit_rounds: 1
 bases:
     FLOW-035: a66dc313
 module: workflow
-phase: evals
+phase: audit
 run: 20261225T103347-6bc448c9cb1b95ff24f0e4d0
 ---
 
@@ -114,4 +114,5 @@ evidence, and phase transitions.
 
 - evals 2026-12-25T10:51:02.095624755Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=317 failing=13 passing=304
 - audit 2026-12-25T10:51:55.612522278Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- evals 2026-12-25T10:58:54.592025121Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=318 failing=14 passing=304
 

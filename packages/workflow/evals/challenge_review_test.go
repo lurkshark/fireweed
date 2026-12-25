@@ -539,6 +539,29 @@ func Test_FLOW_166_ReplayRequiresFreshIndependentCompleteAudit(t *testing.T) {
 	f.passCorrectionAudit(t)
 }
 
+func Test_FLOW_166_DisablingAuditAfterCorrectionPreventsReplay(t *testing.T) {
+	f := newReviewedFixture(t)
+	f.review(t, "eval", "evals")
+	f.correct(t)
+	if err := workflow.Release(f.root, "manual"); err != nil {
+		t.Fatal(err)
+	}
+	config := readFile(t, f.root, "fireweed.yaml")
+	write(t, f.root, "fireweed.yaml", strings.Replace(config, "audit:\n", "audit:\n  enabled: false\n", 1))
+	commit(t, f.root, "disable audit after opening and correcting the reviewed eval")
+	held := start(t, f.root)
+	settings, _ := held.Snapshot.Config["audit"].(map[string]any)
+	if held.Phase != "audit" || settings["enabled"] != false {
+		t.Fatalf("fixture requires held correction audit with audit disabled: phase %q, audit settings %v", held.Phase, settings)
+	}
+	audit(t, f.root, reviewAuditPass)
+	if result, err := doneAs(f.root, challengeAuditor); err == nil {
+		t.Errorf("Done accepted a correction audit with auditing disabled and returned phase %q", result.State.Phase)
+	}
+	f.assertReplayUnavailable(t)
+	f.assertBaseline(t)
+}
+
 func (f reviewedFixture) assertReplayUnavailable(t *testing.T) {
 	t.Helper()
 	before := recoveryRepoState(t, f.root)
@@ -609,7 +632,12 @@ func Test_FLOW_167_ReplayRetainsAttemptOnConflictAndRequiresFullVerification(t *
 	f.review(t, "eval", "evals")
 	putChallengeNotes(t, f.root, "\nReviewed eval correction.\n")
 	f.correct(t)
+	beforeAudit := recoverySection(recoveryDoc(t, git(t, f.root, "show", "HEAD:"+pendingCommitChange)), "Provenance")
 	f.passCorrectionAudit(t)
+	auditedProvenance := recoverySection(recoveryDoc(t, git(t, f.root, "show", "HEAD:"+pendingCommitChange)), "Provenance")
+	if entry, ok := strings.CutPrefix(auditedProvenance, beforeAudit+"\n"); !ok || !strings.HasPrefix(entry, "- audit ") {
+		t.Fatalf("fixture correction audit did not append fresh provenance: %q", auditedProvenance)
+	}
 
 	before := recoveryRepoState(t, f.root)
 	if _, err := done(f.root); err == nil || !slices.Equal(before, recoveryRepoState(t, f.root)) {
@@ -643,12 +671,39 @@ func Test_FLOW_167_ReplayRetainsAttemptOnConflictAndRequiresFullVerification(t *
 	git(t, f.root, "revert", "--no-edit", "HEAD")
 	write(t, f.root, "unrelated.txt", "retained independent work\n")
 	commit(t, f.root, "add compatible independent work")
+
+	// Interrupt claim publication with an ordinary Git ref transaction.
+	replayBase := head(t, f.root)
+	const claim = "refs/fireweed/claims/manual"
+	claimOID := git(t, f.root, "for-each-ref", "--format=%(objectname)", claim)
+	if claimOID == "" {
+		claimOID = strings.Repeat("0", len(replayBase))
+	}
+	if err := withGitRefLocked(t, f.root, claim, claimOID, func() error {
+		_, err := workflow.ResumeReplay(context.Background(), f.root, "manual")
+		return err
+	}); err == nil {
+		t.Fatal("ResumeReplay succeeded while its claim ref was locked")
+	}
+	if got := attemptRefs(t, f.root); got != attempts {
+		t.Fatalf("interrupted replay changed saved attempts: %q; want %q", got, attempts)
+	}
+	if got := git(t, f.root, "log", "--format=%H", replayBase+"..HEAD", "--",
+		challengeReady, challengeRetired, challengeAdded, archivedCommitChange); got != "" {
+		t.Fatalf("interrupted replay committed application work: %s", got)
+	}
+	f.assertPendingReplay(t)
+
 	replayed, err := workflow.ResumeReplay(context.Background(), f.root, "manual")
 	if err != nil || replayed.Phase != "impl" || replayed.ClaimOID == "" {
 		t.Fatalf("retry replay = phase %q, claim %q, error %v", replayed.Phase, replayed.ClaimOID, err)
 	}
 	f.assertRestoredWork(t)
 	f.assertRecord(t, "eval")
+	working := recoveryDoc(t, readFile(t, f.root, pendingCommitChange))
+	if got := recoverySection(working, "Provenance"); got != auditedProvenance {
+		t.Errorf("working Provenance after replay = %q; want the complete audited record %q", got, auditedProvenance)
+	}
 	if got := readFile(t, f.root, "unrelated.txt"); got != "retained independent work\n" {
 		t.Errorf("replay changed independent work: %q", got)
 	}
