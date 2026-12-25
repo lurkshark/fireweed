@@ -1,5 +1,7 @@
 ---
 module: project
+phase: audit
+run: 20261225T230517-0ae419ea079acf32bd22b307
 ---
 
 ## Motivation
@@ -18,20 +20,20 @@ mappings with keys id, classname, name, requires and reason.
 
 ## Added
 
-### new:conditional-declaration
+### PRJ-093
 Check MUST accept a case declaration on an enforced Added, Modified or fixes
 ID of the declaring change, including a local Added handle. It MUST reject
 malformed records, duplicate module and testcase identities, or missing
 names, prerequisites or reasons with C07 naming the change and field. An
 empty string classname MUST be allowed.
 
-### new:case-dependencies
+### PRJ-094
 Check MUST reject unknown prerequisite slugs and cycles including
 self-reference across pending and archived declarations with C07 identifying
 the changes. It MUST allow references to later pending changes without
 changing ordinary queue eligibility or module dependencies.
 
-### new:case-register
+### PRJ-095
 ConditionalCases MUST reconstruct declarations from current pending and
 archived change documents applicable to the requested projection, ignoring
 unrelated future declarations. It MUST mark an obligation due when its
@@ -52,3 +54,13 @@ across changes. Assert the projected ID after Start’s textual replacement
 using equivalent assigned documents. Test missing prerequisites after
 abandonment and historical entries whose original spec has been removed. Do
 not allow cross-change handles or infer prerequisites from a test name.
+
+Evals verification found genuine failures for all three IDs. The current
+Check omits conditional-case C07 diagnostics, and ConditionalCases reaches
+the disposable lookup stub. The prior project evals pass independently.
+The implementation step can replace `internal/queue/conditional_cases.go`
+and integrate validation in `internal/queue/validate.go` under `packages/project`.
+## Provenance
+
+- evals 2026-12-25T23:11:51.79913326Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=377 failing=23 passing=354
+
