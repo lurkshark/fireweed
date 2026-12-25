@@ -27,25 +27,49 @@ func NewRun() (string, error) {
 }
 
 func Agent(ctx context.Context, request model.AgentRequest) (model.AgentResult, error) {
-	profile, err := project.ResolveAgentProfile(request.Snapshot.Config, request.Role, "")
-	if err != nil {
-		return model.AgentResult{PromptBytes: len(request.Prompt)}, err
-	}
-	return AgentWithProfile(ctx, request, profile)
+	attempt, err := Attempt(ctx, request)
+	return attempt.AgentResult, err
 }
 
-func AgentWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (result model.AgentResult, err error) {
+// AttemptResult includes process status that cannot be inferred from the
+// captured result alone, since its zero exit code can also mean no launch.
+type AttemptResult struct {
+	model.AgentResult
+	Alias      string
+	Kind       model.OutcomeKind
+	ExitStatus *int
+}
+
+func Attempt(ctx context.Context, request model.AgentRequest) (AttemptResult, error) {
+	profile, err := project.ResolveAgentProfile(request.Snapshot.Config, request.Role, "")
+	if err != nil {
+		return AttemptResult{
+			AgentResult: model.AgentResult{PromptBytes: len(request.Prompt)},
+			Kind:        model.OutcomeLaunchFailure,
+		}, err
+	}
+	return attemptWithProfile(ctx, request, profile)
+}
+
+func AgentWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (model.AgentResult, error) {
+	attempt, err := attemptWithProfile(ctx, request, profile)
+	return attempt.AgentResult, err
+}
+
+func attemptWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (result AttemptResult, err error) {
+	result.Alias = profile.Alias
+	result.Kind = model.OutcomeLaunchFailure
 	result.Transport = profile.Transport
 	result.PromptBytes = len(request.Prompt)
 	if request.Phase == "" {
 		request.Phase = request.Role
 	}
-	result.LogPath, err = logPath(request)
+	path, err := logPath(request)
 	if err != nil {
 		return result, err
 	}
 	defer func() {
-		if logErr := appendLog(result); logErr != nil {
+		if logErr := appendLog(path, &result.AgentResult); logErr != nil {
 			err = errors.Join(err, fmt.Errorf("write agent log: %w", logErr))
 		}
 	}()
@@ -121,12 +145,10 @@ func AgentWithProfile(ctx context.Context, request model.AgentRequest, profile p
 		Env: map[string]string{"FIREWEED_BIN": request.Bin}, Input: input,
 	})
 	result.Stdout, result.Stderr, result.ExitCode = process.Stdout, process.Stderr, process.ExitCode
-	if result.ExitCode != 0 {
-		result.UsageLimit = matchesLimit(result, patterns)
-	}
+	result.recordStatus(process.ExitCode, err, patterns)
 	if err != nil {
 		if errors.Is(err, syscall.E2BIG) {
-			return result, argumentSizeError(request.Phase, result, err)
+			return result, argumentSizeError(request.Phase, result.AgentResult, err)
 		}
 		if strings.Contains(executable, "{prompt}") {
 			switch cause := err.(type) {
@@ -142,6 +164,31 @@ func AgentWithProfile(ctx context.Context, request model.AgentRequest, profile p
 		return result, fmt.Errorf("%s agent %s: %w", request.Role, CommandName(profile.Command), err)
 	}
 	return result, nil
+}
+
+func (result *AttemptResult) recordStatus(exitCode int, err error, patterns []string) {
+	var exit *exec.ExitError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		result.Kind = model.OutcomeTimeout
+	case errors.Is(err, context.Canceled):
+		result.Kind = model.OutcomeCanceled
+	case errors.As(err, &exit):
+		result.Kind = model.OutcomeExitFailure
+	case err == nil:
+		result.Kind = model.OutcomeSuccess
+	}
+	// A zero on a context error with no output can also be gitstore's
+	// default result when cancellation prevented the command from starting.
+	if exitCode > 0 || exitCode == 0 && (err == nil || result.Stdout != "" || result.Stderr != "") {
+		result.ExitStatus = &exitCode
+	}
+	if exitCode > 0 {
+		result.UsageLimit = matchesLimit(result.AgentResult, patterns)
+		if result.UsageLimit && result.Kind == model.OutcomeExitFailure {
+			result.Kind = model.OutcomeUsageLimit
+		}
+	}
 }
 
 func usesGitCommonDir(templates []string) bool {
@@ -214,14 +261,15 @@ func logPath(request model.AgentRequest) (string, error) {
 	return filepath.Abs(filepath.Join(root, ".fireweed", "runs", run, fmt.Sprintf("%s-%d.log", phase, attempt)))
 }
 
-func appendLog(result model.AgentResult) error {
-	if err := os.MkdirAll(filepath.Dir(result.LogPath), 0755); err != nil {
+func appendLog(path string, result *model.AgentResult) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
-	file, err := os.OpenFile(result.LogPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
 	if err != nil {
 		return err
 	}
+	result.LogPath = path
 	_, err = file.WriteString(fmt.Sprintf("stdout %d bytes\n%s\nstderr %d bytes\n%s\n", len(result.Stdout), result.Stdout, len(result.Stderr), result.Stderr))
 	return errors.Join(err, file.Close())
 }

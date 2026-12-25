@@ -38,6 +38,10 @@ func Status(root string) (model.StatusReport, error) {
 	if err != nil {
 		return result, err
 	}
+	result.QueueSummary, err = summarizeQueue(repo, result.Queue)
+	if err != nil {
+		return result, err
+	}
 	if err := statusRecovery(repo, queue, result.Queue); err != nil {
 		return result, err
 	}
