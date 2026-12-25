@@ -264,6 +264,16 @@ func Test_FLOW_160_SavesFullImplementationAndCommitsOnlyReviewBlock(t *testing.T
 				t.Errorf("checkout retained the new implementation file: %v", err)
 			}
 			committedText := git(t, root, "show", "HEAD:"+pendingCommitChange)
+			baseText := git(t, root, "show", held.PhaseBase+":"+pendingCommitChange)
+			commitMessage := git(t, root, "show", "-s", "--no-notes", "--format=%B", "HEAD")
+			record := committedText + "\n" + commitMessage
+			evidence := challengeEvidence()
+			// The approved obligations and audit already name the disputed ID.
+			for _, value := range []string{evidence["id"], evidence["path"], challengeAttempt, oid} {
+				if strings.Count(record, value) <= strings.Count(baseText, value) {
+					t.Errorf("review-block commit did not record %q", value)
+				}
+			}
 			committed := recoveryDoc(t, committedText)
 			for _, name := range []string{"Motivation", "Interface", "Added", "Modified", "Removed", "Audit", "Provenance", "Notes"} {
 				if got, want := recoverySection(committed, name), recoverySection(held.Change.Document, name); got != want {
@@ -276,7 +286,7 @@ func Test_FLOW_160_SavesFullImplementationAndCommitsOnlyReviewBlock(t *testing.T
 				}
 			}
 			for _, field := range []string{"expected", "observed", "reproduction"} {
-				if strings.Contains(committedText, challengeEvidence()[field]) {
+				if strings.Contains(committedText, evidence[field]) {
 					t.Errorf("block commit leaked the saved %s evidence", field)
 				}
 			}

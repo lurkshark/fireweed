@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: workflow
-phase: evals
+phase: audit
 run: 20261225T092948-cca28616675644a2b7767f42
 ---
 
@@ -84,4 +84,5 @@ directory.
 
 - evals 2026-12-25T09:42:36.495450365Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=298 failing=17 passing=281
 - audit 2026-12-25T09:42:55.016086754Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- evals 2026-12-25T09:49:00.439976031Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=298 failing=17 passing=281
 
