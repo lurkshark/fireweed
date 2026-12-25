@@ -195,6 +195,8 @@ var commands = map[string]syntax{
 	"drill":         {min: 1, max: 1, values: "--agent"},
 	"gc":            {},
 	"migrate":       {},
+
+	"review-challenge": {min: 1, max: 1},
 }
 
 const helpUsage = "Use fireweed help or fireweed help <command>."
@@ -295,6 +297,8 @@ func usage(args []string) string {
 	switch {
 	case args[0] == "recover":
 		return "Use fireweed recover <change> --attempt N --reason TEXT [--json]."
+	case args[0] == "review-challenge":
+		return "Use fireweed review-challenge <change> [--json]."
 	case slices.Contains(args, "--stale"):
 		return "Use fireweed show --stale <change>."
 	case slices.Contains(args, "--fix"):
