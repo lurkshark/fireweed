@@ -1,7 +1,6 @@
 ---
 bases:
     RUN-048: 1777e7f4
-blocked: APP-172 expects the audit prompt without the scope required by RUN-082
 module: runner
 phase: impl
 run: 20261225T014741-4f9efc6d736f8a36f18828dd
