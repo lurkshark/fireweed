@@ -334,10 +334,23 @@ exit 1
 }
 
 func executionDeliveryRemedy(plain string, diagnostic map[string]json.RawMessage) bool {
-	fileEdit := regexp.MustCompile(`(?i)\b(?:replace|switch|change)\b.*\{prompt\}.*\{prompt_file\}|\buse\b.*\{prompt_file\}.*\{prompt\}`)
-	removeInline := regexp.MustCompile(`(?i)\b(?:remove|drop|omit)\b.*\{prompt\}`)
-	addStdin := regexp.MustCompile(`(?i)\b(?:add|list|include|register)\b.*agent\.stdin\b`)
-	alias := regexp.MustCompile(`(?:^|[^[:alnum:]_-])` + regexp.QuoteMeta(executionAlias) + `(?:$|[^[:alnum:]_-])`)
+	alias := `(?-i:` + regexp.QuoteMeta(executionAlias) + `)`
+	selectedCommand := `(?:agent\.commands(?:\.` + alias + `|\[\s*` + alias + `\s*\])|` +
+		`(?:the\s+)?(?:command|template)\s+for\s+(?:alias\s+)?` + alias + `|` + alias + `'s\s+(?:command|template))`
+	target := `(?:` + selectedCommand + `|(?:alias\s+)?` + alias + `)`
+	fileEdit := `(?:replace\s+\{prompt\}\s+with\s+\{prompt_file\}|` +
+		`(?:switch|change)\s+(?:from\s+)?\{prompt\}\s+to\s+\{prompt_file\}|` +
+		`use\s+\{prompt_file\}\s+(?:instead of|in place of)\s+\{prompt\})`
+	// The alias must be the target of the edit, even if the same line also
+	// names the failed agent in an outcome or introductory clause.
+	const targetEnd = `(?:$|[^[:alnum:]_.-]|\.(?:$|\s))`
+	fileRemedy := regexp.MustCompile(`(?i)\b` + fileEdit + `\s+(?:in|for|under)\s+` + target + targetEnd)
+	scopedFileRemedy := regexp.MustCompile(`(?im)\b(?:in|for|under)\s+` + target + `\s*[:,]\s*` + fileEdit + `\s*(?:$|[.!?;])`)
+	removeInline := `(?:remove|drop|omit)\s+(?:the\s+)?\{prompt\}`
+	removeFromAlias := regexp.MustCompile(`(?i)\b` + removeInline + `\s+from\s+` + target + targetEnd)
+	addAliasToStdin := `(?:add|list|include|register)\s+(?:(?:the\s+)?alias\s+)?` + alias + `\s+(?:in|to|under)\s+agent\.stdin\b`
+	stdinRegistration := regexp.MustCompile(`(?i)\b` + addAliasToStdin)
+	stdinRemedy := regexp.MustCompile(`(?i)\b` + removeInline + `,?\s+and\s+` + addAliasToStdin)
 	fields := []string{plain}
 	if diagnostic != nil {
 		fields = executionTextFields(diagnostic)
@@ -348,11 +361,12 @@ func executionDeliveryRemedy(plain string, diagnostic map[string]json.RawMessage
 			}
 		}
 	}
+	unquote := strings.NewReplacer("`", "", `"`, "", "'"+executionAlias+"'", executionAlias)
 	for _, field := range fields {
-		for _, sentence := range strings.Split(strings.ReplaceAll(field, ". ", "\n"), "\n") {
-			if alias.MatchString(sentence) && (fileEdit.MatchString(sentence) || removeInline.MatchString(sentence) && addStdin.MatchString(sentence)) {
-				return true
-			}
+		field = unquote.Replace(field)
+		if fileRemedy.MatchString(field) || scopedFileRemedy.MatchString(field) || stdinRemedy.MatchString(field) ||
+			removeFromAlias.MatchString(field) && stdinRegistration.MatchString(field) {
+			return true
 		}
 	}
 	return false
