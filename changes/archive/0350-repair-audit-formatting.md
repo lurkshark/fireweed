@@ -2,7 +2,7 @@
 bases:
     RUN-048: 1777e7f4
 module: runner
-phase: impl
+phase: applied
 run: 20261225T014741-4f9efc6d736f8a36f18828dd
 ---
 
@@ -72,10 +72,17 @@ passing cases and nine fail-first cases covering all four assigned IDs.
 The implementation can change the audit prompt and import in
 `packages/runner/internal/next/audit.go` and the bounded verification retry
 in `packages/runner/internal/next/next.go`.
+
+Implementation verification passed all 249 runner cases. The dependent app
+gate failed APP-172 in both inherited and explicit Codex audit configurations.
+The fixture compares the received audit prompt byte for byte with a prompt
+that predates the required pass and reconsideration lists.
+
 ## Provenance
 
 - evals 2026-12-25T02:06:43.267688939Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=249 failing=9 passing=240
 - audit 2026-12-25T02:07:02.814144929Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-25T02:59:00.152966259Z agent=manual fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=676 failing=0 passing=676
 
 ## Audit
 
@@ -84,4 +91,7 @@ No findings; checked RUN-048, RUN-082, RUN-083, RUN-084
 
 Can an audited app eval_fix update APP-172's expected audit prompt to include
 the RUN-082 scope while preserving the exact stdin comparison?
+
+Yes. The owner approved the correction. The audited app-audit-scope-stdin
+change applied before resuming implementation from saved attempt 1.
 

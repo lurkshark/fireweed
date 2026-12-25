@@ -79,6 +79,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			return result, contracts.CodedError{Code: "P01", Subject: state.Change.Path, Cause: fmt.Errorf("unsupported phase %s", state.Phase)}
 		}
 		var prompt, feedback string
+		var repair *contracts.MissingAuditExplanationError
 		if role == "worker" {
 			var err error
 			prompt, err = workflow.Context(state.Snapshot.Root, state.Change.Path, true)
@@ -98,7 +99,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			var invocationErr, stepErr error
 			var invoked bool
 			if role == "audit" {
-				agent, invoked, invocationErr, stepErr = audit(ctx, state, agentRequest, feedback)
+				agent, invoked, invocationErr, stepErr = audit(ctx, state, agentRequest, feedback, repair)
 			} else {
 				agentRequest.Prompt = prompt + feedback
 				agent, invocationErr = invoke.Agent(ctx, agentRequest)
@@ -116,7 +117,8 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			if invoked {
 				result.Steps = append(result.Steps, model.StepResult{Phase: state.Phase, Role: role, Agent: agent})
 			}
-			if stepErr != nil {
+			_, rejectedRepair := stepErr.(auditRepairRejection)
+			if stepErr != nil && (!rejectedRepair || invocationErr != nil) {
 				return result, policy.WithSecondary(stepErr, invocationErr)
 			}
 			if ctx.Err() != nil {
@@ -132,18 +134,23 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				continue
 			}
 
-			timeout, err := policy.Timeout(config, request.Timeout)
-			if err != nil {
-				return result, err
-			}
-			done, err := workflow.Done(ctx, workflow.Request{
-				Root: state.Snapshot.Root, Change: state.Change.Path, Bin: request.Bin,
-				Agent: invoke.Name(config, role), Timeout: timeout,
-			})
-			if done.State.Run != "" {
-				result.State = done.State
-				result.State.Diagnostics = append(result.State.Diagnostics, warnings...)
-				result.State.Diagnostics = append(result.State.Diagnostics, done.Diagnostics...)
+			var done workflow.Result
+			err := stepErr
+			if !rejectedRepair {
+				timeout, timeoutErr := policy.Timeout(config, request.Timeout)
+				if timeoutErr != nil {
+					return result, timeoutErr
+				}
+				repair = nil
+				done, err = workflow.Done(ctx, workflow.Request{
+					Root: state.Snapshot.Root, Change: state.Change.Path, Bin: request.Bin,
+					Agent: invoke.Name(config, role), Timeout: timeout,
+				})
+				if done.State.Run != "" {
+					result.State = done.State
+					result.State.Diagnostics = append(result.State.Diagnostics, warnings...)
+					result.State.Diagnostics = append(result.State.Diagnostics, done.Diagnostics...)
+				}
 			}
 			if err == nil {
 				if state.Phase == "evals" {
@@ -154,7 +161,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			if ctx.Err() != nil {
 				return result, context.Cause(ctx)
 			}
-			if !workflow.IsVerificationFailure(err) {
+			if !rejectedRepair && !workflow.IsVerificationFailure(err) {
 				if code, _, _ := contracts.ErrorCode(err); code == "P06" && result.State.ClaimOID == "" {
 					return result, Blocked{Cause: err}
 				}
@@ -167,6 +174,11 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 					return result, policy.WithSecondary(err, blockErr)
 				}
 				return result, Blocked{Cause: fmt.Errorf("%s verification exhausted (saved attempt %s): %w", state.Phase, ref, err)}
+			}
+			if role == "audit" {
+				if code, _, _ := contracts.ErrorCode(err); code == "P09" {
+					errors.As(err, &repair)
+				}
 			}
 			feedback = verificationFeedback(done, err)
 			attempt++
