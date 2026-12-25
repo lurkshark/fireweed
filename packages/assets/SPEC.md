@@ -356,6 +356,12 @@ dash and nonempty explanation per finding. It MUST instruct re-auditors to
 reconsider only previously disputed IDs while copying the full required list
 on a pass. Explain for P09 MUST show how to repair a missing explanation.
 
+### AST-088
+Help MUST list recover and CommandHelp for recover MUST document `recover
+<change> --attempt N --reason TEXT`, status inspection, preconditions, retry
+after interruption and correction through normal verification. Start help
+MUST distinguish ordinary --from-attempt from explicit blocked recovery.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,
