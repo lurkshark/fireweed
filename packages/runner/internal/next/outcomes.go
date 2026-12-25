@@ -13,11 +13,11 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-func phaseOutcome(state workflow.State, attempt int, agent invoke.AttemptResult) model.PhaseOutcome {
+func phaseOutcome(state workflow.State, attempt int, agent invoke.AttemptResult, mode string) model.PhaseOutcome {
 	outcome := model.PhaseOutcome{
 		Change: state.Change.Path, Run: state.Run, Phase: state.Phase, Alias: agent.Alias,
 		Attempt: attempt, Kind: agent.Kind, ClaimOID: state.ClaimOID, Action: model.ActionStop,
-		Transport: agent.Transport, PromptBytes: agent.PromptBytes, ExitCode: agent.ExitStatus,
+		Transport: agent.Transport, ContextMode: mode, PromptBytes: agent.PromptBytes, ExitCode: agent.ExitStatus,
 	}
 	// A successful process still has to pass step checks and verification.
 	if outcome.Kind == model.OutcomeSuccess {
