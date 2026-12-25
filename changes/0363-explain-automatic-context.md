@@ -1,5 +1,7 @@
 ---
 module: assets
+phase: audit
+run: 20261225T200845-90e2f6e4abdd344f76f3f4b9
 ---
 
 ## Motivation
@@ -13,7 +15,7 @@ delivery.
 
 ## Added
 
-### new:context-help
+### AST-091
 CommandHelp for next and run MUST show how to opt into compact input with
 agent.context, return to the full default, and set agent.max_prompt_bytes.
 It MUST explain retained worker inputs, on-demand inventories, restricted
@@ -30,3 +32,17 @@ budget.
 
 Keep mode selection distinct from alias-level prompt transport. Check full
 and compact migration guidance and an example with a byte limit.
+
+`go test ./packages/assets/evals -run '^Test_AST_091_' -count=1` failed
+against the existing help. Both `next` and `run` lack the required settings,
+context and audit guidance, and prompt budget behavior.
+
+`fireweed verify explain-automatic-context` accepted the AST-091 fail-first
+evidence. The report also contained 19 unrelated TypeScript recipe failures
+in this environment. Node's `spawnSync` reported `EPERM` even for `/bin/true`.
+
+Implement the help text in `packages/assets/internal/content/command_help.go`.
+## Provenance
+
+- evals 2026-12-25T20:13:51.430887265Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=188 failing=3 passing=185
+
