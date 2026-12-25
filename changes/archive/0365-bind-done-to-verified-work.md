@@ -2,7 +2,7 @@
 already_satisfied:
     - FLOW-168
 module: workflow
-phase: impl
+phase: applied
 run: 20261225T210451-81bb7d7bcda0bb83866c0608
 ---
 
@@ -62,4 +62,5 @@ No findings; checked FLOW-168, FLOW-169
 
 - evals 2026-12-25T21:11:42.293292012Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=342 failing=5 passing=337
 - audit 2026-12-25T21:11:56.233976568Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-25T21:43:32.98800872Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1143 failing=0 passing=1143
 
