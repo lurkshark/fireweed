@@ -176,6 +176,7 @@ var commands = map[string]syntax{
 	"ci":            {max: 1, flags: "--no-doctor"},
 	"pr-body":       {min: 1, max: 1},
 	"start":         {min: 1, max: 1, values: "--from-attempt"},
+	"recover":       {min: 1, max: 1, values: "--attempt --reason"},
 	"verify":        {max: 1, flags: "--quick"},
 	"done":          {max: 1},
 	"next":          {flags: "--allow-unmerged"},
@@ -255,13 +256,15 @@ func parse(args []string) (command, string) {
 		return c, "agents-md requires --write"
 	case c.name == "init" && (!c.has("--recipe") || !c.has("--agent")):
 		return c, "init requires --recipe and --agent"
+	case c.name == "recover" && (!c.has("--attempt") || strings.TrimSpace(c.options["--reason"]) == ""):
+		return c, "recover requires --attempt and a nonblank --reason"
 	case c.name == "new-module" && (!moduleName.MatchString(c.arg(0)) || !modulePrefix.MatchString(c.options["--prefix"])):
 		return c, "Provide a valid lowercase module name and uppercase ID prefix with --prefix"
 	}
 	for _, setting := range []struct {
 		flag   string
 		target *int
-	}{{"--max", &c.max}, {"--from-attempt", &c.attempt}} {
+	}{{"--max", &c.max}, {"--from-attempt", &c.attempt}, {"--attempt", &c.attempt}} {
 		if c.has(setting.flag) {
 			value, err := strconv.Atoi(c.options[setting.flag])
 			if err != nil || value <= 0 {
@@ -282,6 +285,8 @@ func parse(args []string) (command, string) {
 
 func usage(args []string) string {
 	switch {
+	case args[0] == "recover":
+		return "Use fireweed recover <change> --attempt N --reason TEXT [--json]."
 	case slices.Contains(args, "--stale"):
 		return "Use fireweed show --stale <change>."
 	case slices.Contains(args, "--fix"):
@@ -303,13 +308,17 @@ func usage(args []string) string {
 
 func Run(args []string, out, errOut io.Writer) int {
 	var tokens []string
-	var jsonMode bool
+	var jsonOptions int
 	for _, arg := range args {
 		if arg == "--json" {
-			jsonMode = true
+			jsonOptions++
 		} else {
 			tokens = append(tokens, arg)
 		}
+	}
+	jsonMode := jsonOptions > 0
+	if jsonOptions > 1 && len(tokens) > 0 && tokens[0] == "recover" {
+		return failure(2, "U01", "", "Repeated option --json. "+usage(tokens)).write(out, errOut, jsonMode)
 	}
 	if result, handled := help(tokens); handled {
 		return result.write(out, errOut, jsonMode)
