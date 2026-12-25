@@ -32,7 +32,8 @@ Setup         init, doctor
 Authoring     new-module, new-change, stamp
 Reading       list, status, show, modules, context
 Checks        check, coverage, check-commits, ci, pr-body
-Lifecycle     start, recover, verify, done, next, run, release, commits, abandon
+Lifecycle     start, recover, verify, done, next, run, release, commits, abandon,
+              review-challenge
 Regeneration  drill
 Maintenance   gc, migrate, agents-md
 Information   help, version, explain, playbook
@@ -68,6 +69,13 @@ Keep temporary stub behavior in disposable files that remain implementation-writ
 
 For eval_fix, correct only evals, retain coverage of listed IDs, and require all module evals to pass; fail-first is not required.
 
+When a challenge review opens an eval correction, use the scope and rationale
+from the controller. Edit only the disputed eval file and the ordinary editable
+sections of the change. Preserve coverage outside the dispute. Run fireweed
+verify on the pre-implementation baseline to collect fresh fail-first evidence
+for all originally required IDs. An independent re-audit must pass before
+Fireweed replays the saved implementation.
+
 Decisions contain only previously unspecified behavioral choices. Write one or two sentences per choice in Decisions. Put verification, debugging and recovery records in Notes.
 Decision: When a lookup matches more than one item, return an ambiguity error.
 Note: Verification passed after rerunning the module tests.`,
@@ -75,6 +83,29 @@ Note: Verification passed after rerunning the module tests.`,
 Read the change, projected spec, public interface and evals. Implement only the assigned behavior in the module's disposable code. Keep the public interface, evals, specs and protected files unchanged. Run fireweed verify to check the work; fireweed owns phase commits, so do not commit.
 
 For eval_fix, edit only the current change file and leave implementation unchanged.
+
+If you dispute an assertion after a passing audit, record the evidence in the
+change. Do not edit frozen tests or issue a verdict. Use one fireweed-challenge
+JSON fence with an enforced spec ID, a repository-relative path to the frozen
+eval, and the assertion, expected result, observed result, and reproduction
+steps. On submission, Fireweed saves the implementation attempt and blocks the
+change for independent review.
+
+For example, 19–26 ms at the 16 kHz source rate is the half-open interval
+[304,416). Keep the 336 frames at 48 kHz in a separate timebase for the
+resampled output. Report a discrepancy like this under ## Notes, using the
+values from your own investigation.
+
+~~~fireweed-challenge
+{
+  "id": "AUD-017",
+  "path": "packages/audio/evals/clip_test.go",
+  "assertion": "Test_AUD_017_SourceFrames compares the source frame interval for a 19–26 ms clip resampled from 16 kHz to 48 kHz.",
+  "expected": "The frozen assertion expects source interval [912,1248).",
+  "observed": "The implementation returns source interval [304,416) and 336 output frames at 48 kHz.",
+  "reproduction": "Run go test ./packages/audio/evals -run '^Test_AUD_017_SourceFrames$' with the candidate implementation. Compare the reported source bounds with the clip timestamps multiplied by the 16 kHz input rate."
+}
+~~~
 
 Decisions contain only previously unspecified behavioral choices. Write one or two sentences per choice in Decisions. Put verification, debugging and recovery records in Notes.
 Decision: When a lookup matches more than one item, return an ambiguity error.

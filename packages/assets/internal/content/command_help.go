@@ -451,6 +451,55 @@ After recovery, correct the issue in the restored work and run fireweed verify
 See fireweed help status to inspect the queue and fireweed help verify for
 the checks on the held phase.
 `,
+	"review-challenge": `Review a disputed frozen eval assertion for a blocked change. Fireweed runs
+the configured reviewer in an isolated workspace with the saved evidence,
+projected spec, change and disputed eval. The reviewer supplies a verdict and
+rationale.
+
+Usage
+  fireweed review-challenge <change> [--json]
+
+Argument
+  <change>  Required slug, filename, or repository-relative path of a pending
+            change with a saved challenge awaiting review.
+
+Use a clean worktree with no claim on the change. The change must be eligible
+for review under the queue rules and have a compatible saved attempt.
+
+Set challenge.reviewer in the approved fireweed.yaml to an alias in
+agent.commands. The reviewer must be independent of the implementation worker
+and use a distinct alias and command.
+
+Eval correction requires enabled auditing (audit.enabled defaults to true).
+Explicitly set audit.agent to an alias in agent.commands. The auditor must
+be independent of the implementation worker and use a distinct alias and
+command. Opening a correction uses one of the change's remaining audit returns.
+
+Review outcomes
+  implementation  Restore the saved implementation attempt for correction.
+                  The frozen evals stay intact. Fix the implementation and
+                  run fireweed verify.
+  eval            Open scoped correction of the disputed eval file on the
+                  pre-implementation baseline. Fireweed requires fresh
+                  fail-first evidence for the original obligations, then an
+                  independent re-audit before replay and full verification.
+  spec            Keep the change blocked for a spec conflict and record the
+                  issue in Questions for the author.
+
+A passing eval_fix requires all module evals to pass. Challenge correction
+reopens the original change and requires fresh fail-first evidence.
+
+Example
+  fireweed review-challenge add-balance
+
+If review is interrupted, check fireweed status. If review is still pending,
+retry the same review-challenge command. Fireweed retains the saved attempt
+and evidence. If replay is pending after a passing re-audit, run fireweed next
+to resume it.
+
+See fireweed help status to inspect the change and fireweed help next to
+continue the correction or replay.
+`,
 	"verify": `Run checks for the current step of a held change in the Git project. Runs
 applicable eval and boundary hooks, and can write run reports. It invokes no
 agents and makes no phase commit.
