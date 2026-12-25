@@ -693,6 +693,27 @@ attempt or blank reason with corrective U01 and exit 2 before mutation. It
 MUST return exit 2 for lookup or configuration errors and 1 for lifecycle
 refusal, preserving cause codes and null JSON failure data.
 
+### APP-176
+next and run MUST expose the safe ordered runner outcomes in text and
+schema-1 JSON, including alias, attempt, cause, claim, remedy and available
+log or attempt reference. Failures MUST retain null data and place the extra
+facts in diagnostics without changing existing cause codes, exit
+classifications or clean-stop fields.
+
+### APP-177
+For an oversized legacy launch next and run MUST name the selected alias,
+phase, transport, prompt bytes and a concrete edit to that alias for stdin
+or prompt_file delivery. They MUST omit raw stderr, environment values,
+expanded commands and prompt contents
+from default agent failure output.
+
+### APP-178
+next, run and status MUST show the pending partition and distinguish blocked
+or waiting work from an empty queue in text and JSON. next and run MUST
+identify invocation-only applied counts and distinguish a batch limit from
+completion, preserving existing schema-1 fields and reporting unavailable
+counts explicitly.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
@@ -713,3 +734,11 @@ plain output labels each section and identifies undated entries explicitly.
 - recover-command: Blocked status JSON rows use `saved_attempts` with `number`, `compatible`
 and `reason` per attempt, and provide `recover_command` or `recovery_reason`.
 Recover success JSON uses `change`, `run`, `phase`, `attempt` and `next_action`.
+
+- show-execution-outcomes: For next and run, schema 1 puts `outcomes`, `queue_summary` and the run `stop`
+in result data or, on execution failure, on the primary diagnostic. Outcomes
+use snake-case runner fields and values, with the runner action in `action`.
+
+- show-execution-outcomes: `queue_summary` has a `state` of `empty`, `eligible`, `no_eligible` or
+`unavailable`, plus `pending` counts (null when unavailable) and, for next/run,
+an invocation-only `applied_count`.

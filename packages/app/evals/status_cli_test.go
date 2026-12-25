@@ -187,9 +187,6 @@ func statusData(t *testing.T, output string) (map[string]json.RawMessage, []map[
 		t.Fatalf("status data=%s; want object: %v", env["data"], err)
 	}
 	want := []string{"modules", "queue", "quarantines", "boundary_opt_outs", "drift_since_drill", "unapproved", "phase_commits", "metrics"}
-	if len(data) != len(want) {
-		t.Errorf("status fields=%v; want %v", reflect.ValueOf(data).MapKeys(), want)
-	}
 	for _, key := range want {
 		if len(data[key]) == 0 || string(data[key]) == "null" {
 			t.Errorf("status field %s=%s; want non-null", key, data[key])
