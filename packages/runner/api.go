@@ -17,8 +17,41 @@ type NextResult = model.NextResult
 type StepResult = model.StepResult
 type RunRequest = model.RunRequest
 type RunResult = model.RunResult
+type PhaseOutcome = model.PhaseOutcome
+type OutcomeKind = model.OutcomeKind
+type OutcomeAction = model.OutcomeAction
+type QueueSummary = model.QueueSummary
+type RunStop = model.RunStop
 type DrillRequest = model.DrillRequest
 type DrillResult = model.DrillResult
+
+const (
+	OutcomeLaunchFailure       = model.OutcomeLaunchFailure
+	OutcomeExitFailure         = model.OutcomeExitFailure
+	OutcomeTimeout             = model.OutcomeTimeout
+	OutcomeCanceled            = model.OutcomeCanceled
+	OutcomeUsageLimit          = model.OutcomeUsageLimit
+	OutcomeVerificationFailure = model.OutcomeVerificationFailure
+	OutcomeAuditFindings       = model.OutcomeAuditFindings
+	OutcomeStepFailure         = model.OutcomeStepFailure
+	OutcomeSuccess             = model.OutcomeSuccess
+
+	ActionRetry         = model.ActionRetry
+	ActionWait          = model.ActionWait
+	ActionAdvance       = model.ActionAdvance
+	ActionReturnToEvals = model.ActionReturnToEvals
+	ActionApplied       = model.ActionApplied
+	ActionBlocked       = model.ActionBlocked
+	ActionStop          = model.ActionStop
+
+	RunCompleted   = model.RunCompleted
+	RunMaxReached  = model.RunMaxReached
+	RunExhausted   = model.RunExhausted
+	RunHeldFailure = model.RunHeldFailure
+	RunTimeStop    = model.RunTimeStop
+	RunUsageStop   = model.RunUsageStop
+	RunFailed      = model.RunFailed
+)
 
 func InvokeAgent(ctx context.Context, request AgentRequest) (AgentResult, error) {
 	return invoke.Agent(ctx, request)

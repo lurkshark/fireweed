@@ -1,5 +1,7 @@
 ---
 module: runner
+phase: audit
+run: 20261225T064307-795954ebb901bf83c7cc0901
 ---
 
 ## Motivation
@@ -18,25 +20,25 @@ workflow.QueueSummary. Keep raw captured streams separate.
 
 ## Added
 
-### new:phase-outcome
+### RUN-085
 Next MUST distinguish launch failure, nonzero exit, timeout, usage limit,
 verification failure, accepted audit findings and success in invocation
 order, including retries. Each outcome MUST identify change, run, phase,
 selected alias, attempt, resulting claim state and next action.
 
-### new:safe-outcome
+### RUN-086
 An outcome MUST include transport, prompt bytes, available exit status,
 repository-relative log when created and saved ref when present. It MUST
 exclude prompt contents, environment values, raw streams and expanded
 commands even when launch or log creation fails.
 
-### new:run-outcomes
+### RUN-087
 Run MUST retain each Next outcome in order including blocked and interrupted
 work alongside the applied results. Next and Run MUST report the final
 pending partition when available and count only changes applied by this
 invocation, excluding preexisting archives.
 
-### new:run-stop
+### RUN-088
 Run MUST distinguish completion, a Max stop with work left, exhaustion with
 blockers, held failure and time or usage stops. Reporting MUST preserve the
 original cause, claim and applied results when queue inspection fails,
@@ -55,3 +57,17 @@ exit with sensitive stderr, usage wait and timeout, verification exhaustion
 followed by independent progress and accepted findings returning to evals.
 Check Next.Empty’s existing no-eligible semantics separately from the
 partition. Retain RUN-014 through RUN-026 and combined failure precedence.
+
+The targeted evals compiled and failed on the missing outcomes, stop
+classifications and queue summaries. The controller's full evals verification
+passed with fail-first evidence for RUN-085 through RUN-088. All 249 other
+reported cases passed.
+
+The implementation-writable paths are `packages/runner/internal/invoke/agent.go`
+for invocation status and log availability, `packages/runner/internal/next/`
+for phase outcomes and the Next queue summary, and
+`packages/runner/internal/run/run.go` for Run aggregation and stop reporting.
+## Provenance
+
+- evals 2026-12-25T07:01:49.497693305Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=263 failing=14 passing=249
+

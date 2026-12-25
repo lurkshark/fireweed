@@ -44,9 +44,11 @@ type StepResult struct {
 }
 
 type NextResult struct {
-	State workflow.State
-	Empty bool
-	Steps []StepResult
+	State    workflow.State
+	Empty    bool
+	Steps    []StepResult
+	Outcomes []PhaseOutcome
+	Queue    QueueSummary
 }
 
 type RunRequest struct {
@@ -59,9 +61,13 @@ type RunRequest struct {
 }
 
 type RunResult struct {
-	Applied []NextResult
-	Empty   bool
-	Limited bool
+	Applied  []NextResult
+	Empty    bool
+	Limited  bool
+	Outcomes []PhaseOutcome
+	Queue    QueueSummary
+	Stop     RunStop
+	Stopped  *NextResult // The selected change on which execution stopped, if any.
 }
 
 type DrillRequest struct {
