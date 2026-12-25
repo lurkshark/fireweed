@@ -137,16 +137,7 @@ func checkCodexPhasePrompt(t *testing.T, observations, phase, padding string) {
 	t.Helper()
 	got := mustReadNextCLI(t, filepath.Join(observations, phase+".stdin"))
 	want := mustReadNextCLI(t, filepath.Join(observations, phase+".expected"))
-	// During the RUN-082 transition both complete audit layouts must work.
-	// Derive the second expectation solely from the restricted fixture inputs.
-	matches := bytes.Equal(got, want)
-	if phase == "audit" {
-		const scope = "# Audit scope\nRequired pass IDs: APP-001\nIDs open for reconsideration: APP-001\n" +
-			"For a pass, list every required pass ID in Checked IDs. Limit findings to the IDs open for reconsideration.\n\n"
-		scoped := bytes.Replace(want, []byte("# Evals\n"), []byte(scope+"# Evals\n"), 1)
-		matches = matches || bytes.Equal(got, scoped)
-	}
-	if len(got) < codexFixturePromptSize || !matches {
+	if len(got) < codexFixturePromptSize || !bytes.Equal(got, want) {
 		t.Errorf("%s stdin (%d bytes) differs from the complete expected prompt (%d bytes, minimum %d)", phase, len(got), len(want), codexFixturePromptSize)
 	}
 	if !bytes.Contains(got, []byte(padding)) {
@@ -269,6 +260,10 @@ case "$phase" in
       cat "$spec"
       printf '\n\n# Playbook\n'
       cat "$logs/audit-playbook"
+      printf '\n\n# Audit scope\n'
+      printf 'Required pass IDs: APP-001\n'
+      printf 'IDs open for reconsideration: APP-001\n'
+      printf 'For a pass, list every required pass ID in Checked IDs. Limit findings to the IDs open for reconsideration.'
       printf '\n\n# Evals\n'
       for file in packages/app/evals/APP-001.txt packages/app/evals/prompt-padding.txt; do
         printf '\n## %s\n' "$file"
