@@ -36,6 +36,39 @@ func Attempts(config map[string]any) int {
 	return 2
 }
 
+type Prompt struct {
+	Mode     string
+	maxBytes int
+}
+
+func PromptPolicy(config map[string]any) (Prompt, error) {
+	agent, _ := config["agent"].(map[string]any)
+	prompt := Prompt{Mode: "full"}
+	if raw, exists := agent["context"]; exists {
+		mode, _ := raw.(string)
+		if mode != "full" && mode != "compact" {
+			return Prompt{}, contracts.CodedError{Code: "C01", Subject: "agent.context", Cause: errors.New("agent.context must be full or compact")}
+		}
+		prompt.Mode = mode
+	}
+	if raw, exists := agent["max_prompt_bytes"]; exists {
+		limit, _ := raw.(int)
+		if limit <= 0 {
+			return Prompt{}, contracts.CodedError{Code: "C01", Subject: "agent.max_prompt_bytes", Cause: errors.New("agent.max_prompt_bytes must be a positive integer")}
+		}
+		prompt.maxBytes = limit
+	}
+	return prompt, nil
+}
+
+func (p Prompt) CheckSize(phase string, size int) error {
+	if p.maxBytes == 0 || size <= p.maxBytes {
+		return nil
+	}
+	return contracts.CodedError{Code: "P01", Subject: "agent.max_prompt_bytes",
+		Cause: fmt.Errorf("%s prompt is %d bytes and exceeds the agent.max_prompt_bytes limit of %d bytes. Increase or remove the limit in the approved configuration", phase, size, p.maxBytes)}
+}
+
 type Usage struct {
 	wait   time.Duration
 	budget time.Duration
