@@ -65,7 +65,13 @@ v0.2.0**. Gate **6 retains its eight accepted historical proofs**.
 
 ## Controller and history
 
-The controller for queued changes 0346–0386 reports 0.3.1. It was built
+The controller for queued changes 0350–0386 reports 0.3.1. It was built
+with `-trimpath` from clean committed main at
+`d51b78a800aaa56ecca2c9278e055791f0dd5ae8` with no active run or claim.
+It includes the audit verdict changes from PR #49. `fireweed check` passed
+with five existing C18 warnings.
+
+The controller for changes 0346–0349 reports 0.3.1. It was built
 with `-trimpath` from clean committed main at
 `9dddc15361546a2ffc59bcdfd1fd61ff9be75bc3` with no active run or claim.
 `fireweed check` passed with five existing C18 warnings.

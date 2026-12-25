@@ -224,8 +224,10 @@ outside the change file and the workspace's Git metadata. A rejected import
 MUST copy none of the workspace edits to the held checkout.
 
 ### RUN-048
-When audit workspace edits are permitted, Next MUST copy its Audit section back before retrying or returning, including agent failures and time or usage stops.
-Copying audit work MUST not itself advance a phase or replace other held change contents.
+Next MUST copy permitted Audit edits back before retrying or returning,
+including agent failures and time or usage stops. A formatting retry that
+drops or changes a disputed finding MUST leave the prior Audit in place.
+Import MUST NOT advance a phase or replace other held change contents.
 
 ### RUN-049
 Next MUST remove every temporary audit workspace after invocation, including after invalid submissions, agent failures and time or usage stops.
@@ -335,6 +337,26 @@ InvokeAgent MUST report transport and prompt byte count even on failure. For
 an argument-size launch failure it MUST identify the phase, transport and
 byte count and suggest a working stdin or prompt_file configuration,
 preserving the launch cause without printing the expanded command.
+
+### RUN-082
+Next MUST give the auditor the complete required pass list and separately
+label IDs open for reconsideration, including on retries and re-audit. It
+MUST include the selected playbook unchanged and the previous retained
+findings on re-audit.
+
+### RUN-083
+When a P09 missing-explanation failure leaves an audit attempt, Next MUST
+explicitly instruct the auditor to supply missing explanations only, listing
+the original finding identities and a valid example in a fresh restricted
+workspace. It MUST spend one ordinary retry without incrementing
+audit_rounds for formatting.
+
+### RUN-084
+On that retry Next MUST reject a substitute pass or any changed ID, quote,
+order or untestable flag with P09 before importing the replacement. It MUST
+retain the disputed submission and use normal verification exhaustion and
+blocking when out of attempts. A matching correction MUST undergo ordinary
+Done checks.
 
 ## Decisions
 

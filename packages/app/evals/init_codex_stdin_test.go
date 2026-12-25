@@ -260,6 +260,10 @@ case "$phase" in
       cat "$spec"
       printf '\n\n# Playbook\n'
       cat "$logs/audit-playbook"
+      printf '\n\n# Audit scope\n'
+      printf 'Required pass IDs: APP-001\n'
+      printf 'IDs open for reconsideration: APP-001\n'
+      printf 'For a pass, list every required pass ID in Checked IDs. Limit findings to the IDs open for reconsideration.'
       printf '\n\n# Evals\n'
       for file in packages/app/evals/APP-001.txt packages/app/evals/prompt-padding.txt; do
         printf '\n## %s\n' "$file"

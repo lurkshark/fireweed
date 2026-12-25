@@ -8,10 +8,12 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/assets"
 	"github.com/lurkshark/fireweed/packages/contracts"
+	"github.com/lurkshark/fireweed/packages/gitstore"
 	"github.com/lurkshark/fireweed/packages/project"
 	"github.com/lurkshark/fireweed/packages/runner/internal/invoke"
 	"github.com/lurkshark/fireweed/packages/runner/internal/workspace"
@@ -19,7 +21,7 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-func audit(ctx context.Context, state workflow.State, request model.AgentRequest, feedback string) (agent model.AgentResult, invoked bool, invocationErr, stepErr error) {
+func audit(ctx context.Context, state workflow.State, request model.AgentRequest, feedback string, repair *contracts.MissingAuditExplanationError) (agent model.AgentResult, invoked bool, invocationErr, stepErr error) {
 	root, err := os.MkdirTemp("", "fireweed-audit-*")
 	if err != nil {
 		return agent, false, nil, err
@@ -58,8 +60,12 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	specPath := path.Join(target.Dir, "SPEC.md")
 	inputs := map[string]workspace.File{changePath: change, specPath: {Data: spec, Mode: 0644}}
 	var prompt strings.Builder
-	fmt.Fprintf(&prompt, "# Change (%s)\n%s\n\n# Projected spec (%s)\n%s\n\n# Playbook\n%s\n\n# Evals\n",
+	fmt.Fprintf(&prompt, "# Change (%s)\n%s\n\n# Projected spec (%s)\n%s\n\n# Playbook\n%s\n",
 		changePath, change.Data, specPath, spec, book)
+	if err := writeAuditScope(&prompt, state); err != nil {
+		return agent, false, nil, err
+	}
+	prompt.WriteString("\n# Evals\n")
 	err = filepath.WalkDir(workspace.Path(source, target.Dir), func(full string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -102,10 +108,64 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	}
 
 	request.Snapshot.Root = root
-	request.Prompt = prompt.String() + feedback
+	prompt.WriteString(feedback)
+	if repair != nil {
+		writeAuditRepair(&prompt, repair.Findings)
+	}
+	request.Prompt = prompt.String()
 	agent, invocationErr = invoke.Agent(ctx, request)
-	stepErr = importAudit(root, source, changePath, inputs)
+	stepErr = importAudit(root, source, changePath, inputs, repair)
 	return agent, true, invocationErr, stepErr
+}
+
+func writeAuditScope(prompt *strings.Builder, state workflow.State) error {
+	root, change := state.Snapshot.Root, state.Change.Path
+	required, open, err := workflow.AuditScope(root, change)
+	if err != nil {
+		return err
+	}
+	formatIDs := func(ids []string) string {
+		if len(ids) == 0 {
+			return "(none)"
+		}
+		return strings.Join(ids, ", ")
+	}
+	fmt.Fprintf(prompt, "\n# Audit scope\nRequired pass IDs: %s\nIDs open for reconsideration: %s\n",
+		formatIDs(required), formatIDs(open))
+	prompt.WriteString("For a pass, list every required pass ID in Checked IDs. Limit findings to the IDs open for reconsideration.\n")
+
+	// The phase base keeps the previous round's findings even after a retry
+	// imports a replacement verdict into the working copy.
+	base, err := gitstore.ReadAt(root, state.PhaseBase, change)
+	if err != nil {
+		return err
+	}
+	approved, err := contracts.ParseDocument(string(base))
+	if err != nil {
+		return err
+	}
+	if rounds, _ := approved.Frontmatter["audit_rounds"].(int); rounds > 0 {
+		findings, _ := contracts.Section(approved.Body, "Audit")
+		fmt.Fprintf(prompt, "\n## Previous retained findings\n%s\n", strings.TrimSpace(findings))
+	}
+	return nil
+}
+
+func writeAuditRepair(prompt *strings.Builder, identities []contracts.AuditFindingIdentity) {
+	prompt.WriteString("\n## Repair missing audit explanations\nSupply only the missing explanations in the Audit section. Keep existing explanations and preserve every finding's ID, exact quote, order and untestable flag.\n")
+	var examples contracts.Audit
+	for _, identity := range identities {
+		explanation := "Describe the missing assertion here."
+		if identity.Untestable {
+			explanation = "Explain what prevents an assertion here."
+		}
+		examples.Findings = append(examples.Findings, contracts.AuditFinding{
+			ID: identity.ID, Quote: identity.Quote, Untestable: identity.Untestable, Explanation: explanation,
+		})
+	}
+	if example, err := contracts.RenderAudit(examples); err == nil {
+		fmt.Fprintf(prompt, "Original finding identities in order, shown with example explanations. Use the actual reason for each missing explanation.\n\n%s", example)
+	}
 }
 
 func auditPlaybook(root string) (string, error) {
@@ -116,7 +176,12 @@ func auditPlaybook(root string) (string, error) {
 	return string(data), err
 }
 
-func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.File) error {
+type auditRepairRejection struct{ cause error }
+
+func (e auditRepairRejection) Error() string { return e.cause.Error() }
+func (e auditRepairRejection) Unwrap() error { return e.cause }
+
+func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.File, repair *contracts.MissingAuditExplanationError) error {
 	reject := func(err error) error {
 		return contracts.CodedError{Code: "P09", Subject: changePath, Cause: fmt.Errorf("invalid audit workspace submission: %w", err)}
 	}
@@ -151,7 +216,8 @@ func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.
 		return reject(fmt.Errorf("deleted input files"))
 	}
 	original := inputs[changePath]
-	if candidate == original.Data {
+	unchanged := candidate == original.Data
+	if unchanged && repair == nil {
 		return nil
 	}
 	approved, err := contracts.ParseDocument(original.Data)
@@ -177,5 +243,29 @@ func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.
 	if current != original {
 		return reject(fmt.Errorf("held change was modified during audit"))
 	}
+	if repair != nil {
+		verdict, _ := contracts.Section(body, "Audit")
+		if !slices.Equal(auditFindingIdentities(verdict), repair.Findings) {
+			return auditRepairRejection{reject(errors.New("explanation repair must preserve every finding's ID, exact quote, order and untestable flag"))}
+		}
+	}
+	if unchanged {
+		return nil
+	}
 	return workspace.Write(heldRoot, changePath, []byte(frontmatter+body), original.Mode.Perm())
+}
+
+func auditFindingIdentities(body string) []contracts.AuditFindingIdentity {
+	verdict, err := contracts.ParseAudit(body)
+	var missing *contracts.MissingAuditExplanationError
+	if errors.As(err, &missing) {
+		return missing.Findings
+	}
+	identities := make([]contracts.AuditFindingIdentity, 0, len(verdict.Findings))
+	for _, finding := range verdict.Findings {
+		identities = append(identities, contracts.AuditFindingIdentity{
+			ID: finding.ID, Quote: finding.Quote, Untestable: finding.Untestable,
+		})
+	}
+	return identities
 }
