@@ -1,6 +1,6 @@
 ---
 module: app
-phase: audit
+phase: impl
 run: 20261225T185317-f022da3e6c60a83afc5d682c
 ---
 
@@ -67,4 +67,8 @@ already implements correction and replay behind `next`.
 ## Provenance
 
 - evals 2026-12-25T19:07:56.973326963Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=475 failing=7 passing=468
+- audit 2026-12-25T19:08:17.084713301Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked APP-179, APP-180, APP-181
