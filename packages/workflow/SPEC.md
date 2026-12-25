@@ -129,7 +129,10 @@ Done MUST commit a successfully verified evals phase and advance it to impl when
 Audit Done MUST discard a finding whose spec ID is absent or whose quoted clause is not an exact substring of that spec.
 
 ### FLOW-035
-On re-audit, Audit Done MUST discard findings for spec IDs that had no retained finding in the preceding audit round.
+On re-audit after findings, Done MUST discard findings for IDs without
+retained findings in the preceding round. For the first audit after an
+independently authorized eval correction it MUST accept findings only
+for the reviewed ID, keeping every other previously passed ID closed.
 
 ### FLOW-036
 Audit Done MUST require every enforced ID in the change's Added, Modified,
@@ -656,6 +659,50 @@ Status and saved challenge lookup MUST expose the pending review and
 identify its saved attempt. Ordinary recovery and phase advancement MUST
 refuse to bypass pending review with P06. Lookup MUST distinguish missing or
 mismatched evidence with P01.
+
+### FLOW-162
+Review MUST require a clean unclaimed eligible recovery base, matching
+pending challenge and saved OID, a rationale and the configured
+challenge.reviewer distinct from the implementation worker. It MUST reject a
+stale, duplicate or self-issued decision without mutation. A valid decision
+MUST record reviewer, disposition, attempt and rationale.
+
+### FLOW-163
+For an implementation defect Review MUST restore the original attempt to
+held impl for correction without changing evals. For a spec conflict it MUST
+retain a P06 block and record the question. For an eval defect it MUST hold
+evals on the pre-implementation baseline with the saved implementation
+absent.
+
+### FLOW-164
+Review MUST refuse an eval correction without enabled independent audit
+or when no audit return allowance remains. Opening a correction MUST
+consume one return from the existing audit_rounds bound. The original
+audit, fail-first evidence and saved attempt MUST remain available
+alongside the correction results after restart.
+
+### FLOW-165
+During correction Verify and Done MUST permit only the reviewed eval file
+and ordinary editable change sections, rejecting other paths with Z01. They
+MUST preserve the original obligations, implementation baseline and
+previously passing coverage outside the dispute. They MUST require ordinary
+fail-first evidence for all originally required IDs before returning to
+audit.
+
+### FLOW-166
+After correction AuditScope MUST reopen the disputed ID while retaining
+prior passes on other IDs. Done MUST require a fresh independent audit pass
+with the complete checked list before replay, preserving round counts and
+blocking rules. A prior pass, disabled audit or implementation worker
+submission MUST NOT authorize replay.
+
+### FLOW-167
+After a passing correction audit, replay MUST restore only compatible saved
+implementation work to held impl without overwriting corrected evals or
+controller records. Conflicts or interruptions MUST retain the saved attempt
+and identify a retryable state without a partial application commit. Done
+MUST require fresh full verification of the combined tree before
+application.
 
 ## Decisions
 

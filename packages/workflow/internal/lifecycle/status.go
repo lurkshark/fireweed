@@ -90,6 +90,11 @@ func statusRecovery(repo gitstore.Repository, queue []project.Change, entries []
 		entry := &entries[i]
 		if held.Recovery != nil && held.Path == change.Path {
 			entry.PendingRecovery = held.Recovery.Attempt
+			entry.PendingReplay = held.Recovery.Challenge
+		}
+		committed, err := readChange(repo.Root, repo.Head, change)
+		if err == nil && entry.PendingReplay == nil {
+			entry.PendingReplay = pendingReplay(committed.Document)
 		}
 		if entry.Blocked == "" {
 			continue

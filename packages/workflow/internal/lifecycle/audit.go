@@ -50,18 +50,15 @@ func auditSubmission(state model.State, held claim) (auditResult, error) {
 		return result, nil
 	}
 
-	var allowed []string
-	if result.rounds != 0 {
-		approved, err := held.approvedDocument()
-		if err != nil {
-			return result, err
-		}
-		allowed = priorFindingIDs(approved)
+	approved, err := held.approvedDocument()
+	if err != nil {
+		return result, err
 	}
+	allowed, restricted := auditFindingScope(approved)
 	var findings []string
 	var untestable bool
 	for _, finding := range submission.Findings {
-		if result.rounds != 0 && !slices.Contains(allowed, finding.ID) {
+		if restricted && !slices.Contains(allowed, finding.ID) {
 			continue
 		}
 		if slices.ContainsFunc(specs, func(spec contracts.Item) bool {

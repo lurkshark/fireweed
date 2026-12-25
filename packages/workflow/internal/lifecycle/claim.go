@@ -236,7 +236,7 @@ func loadHeldApproval(root, selector string) (model.State, claim, error) {
 			return state, held, coded("P02", ch.Slug, err)
 		}
 		if !found {
-			if err := checkPendingReview(repo.Root, repo.Head, ch); err != nil {
+			if err := checkPendingChallengeTransition(repo.Root, repo.Head, ch); err != nil {
 				return state, held, err
 			}
 			return state, held, failure("P02", ch.Slug, "change has no claim: %s", ch.Slug)
@@ -254,7 +254,7 @@ func loadHeldApproval(root, selector string) (model.State, claim, error) {
 		state.ClaimOID = oid
 	}
 	if held.Recovery != nil {
-		return state, held, failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+		return state, held, held.restorationPendingError()
 	}
 	state.Head, state.PhaseBase = repo.Head, held.Base
 	state.Snapshot, err = held.snapshot(repo.Root)
@@ -293,7 +293,7 @@ func Release(root, selector string) error {
 			return failure("P02", "", "worktree holds no change")
 		}
 		if held.Recovery != nil {
-			return failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+			return held.restorationPendingError()
 		}
 		return releaseClaim(repo.Root, held.Slug, oid)
 	}
@@ -321,7 +321,7 @@ func Release(root, selector string) error {
 		return failure("P02", ch.Slug, "claim belongs to another worktree or change")
 	}
 	if held.Recovery != nil {
-		return failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+		return held.restorationPendingError()
 	}
 	return releaseClaim(repo.Root, ch.Slug, oid)
 }
@@ -425,7 +425,7 @@ func start(root, selector string, attempt int) (model.State, error) {
 		if err != nil {
 			return state, err
 		}
-		if err := checkPendingReview(root, repo.Head, identity); err != nil {
+		if err := checkPendingChallengeTransition(root, repo.Head, identity); err != nil {
 			return state, err
 		}
 	}
@@ -446,6 +446,11 @@ func start(root, selector string, attempt int) (model.State, error) {
 	}
 
 	state.Head, state.PhaseBase, state.Change = repo.Head, repo.Head, change
+	if selector == "" {
+		if err := checkPendingChallengeTransition(root, repo.Head, change); err != nil {
+			return state, err
+		}
+	}
 	fields := change.Document.Frontmatter
 	state.Phase, state.Run = str(fields["phase"]), str(fields["run"])
 	regenerate, _ := fields["regenerate"].(bool)

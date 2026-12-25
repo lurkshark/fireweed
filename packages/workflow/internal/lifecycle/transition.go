@@ -35,10 +35,15 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 	if state.Phase == "impl" {
 		notes := section(state.Change.Document, "Notes")
 		if fences := challengeFences(notes); len(fences) > 0 {
-			return submitChallenge(result, held, declaringBlock, notes, fences)
+			return submitChallenge(result, held, declaringBlock, request.AgentAlias, notes, fences)
 		}
 	}
 	if state.Phase != "audit" && declaringBlock {
+		if correction(state.Change.Document) != nil {
+			if _, err := checkZones(&result); err != nil {
+				return result, verificationFailure{err}
+			}
+		}
 		blocked, err := block(state, held, reason, questions)
 		result.State = blocked.State
 		if err != nil {
@@ -75,10 +80,23 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 	doc.Body = body
 	doc.Frontmatter = maps.Clone(doc.Frontmatter)
 	next, blockReason := "applied", ""
+	scope := correction(doc)
+	replay := false
 	switch current.Phase {
 	case "evals":
 		next = "audit"
-		if !auditEnabled(current.Snapshot.Config) {
+		if scope != nil {
+			round := integer(doc.Frontmatter["audit_rounds"], 0)
+			report := result.Reports[current.Change.Module]
+			if err := writeJSON(correctionReportPath(current, scope.Challenge, fmt.Sprintf("round-%d", round)), report); err != nil {
+				return result, err
+			}
+			// The original pass lives in the review record. A subsequent
+			// return to evals keeps its findings for the next audit scope.
+			if old, err := contracts.ParseAudit(section(doc, "Audit")); err == nil && old.Pass {
+				doc.Body = contracts.ReplaceSection(doc.Body, "Audit", "\n")
+			}
+		} else if !auditEnabled(current.Snapshot.Config) {
 			next = "impl"
 		}
 	case "audit":
@@ -87,6 +105,10 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 			return result, err
 		}
 		next, blockReason = audit.next, audit.blocked
+		if scope != nil && next == "impl" {
+			doc.Frontmatter[pendingReplayField] = current.PhaseBase
+			replay = true
+		}
 		_, separator := splitTrailingBlankLines(section(doc, "Audit"))
 		doc.Body = contracts.ReplaceSection(doc.Body, "Audit", strings.TrimSuffix(audit.text, "\n")+separator)
 		if next == "evals" {
@@ -103,7 +125,7 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 		return result, err
 	}
 	doc.Body = appendSection(doc, "Provenance", line)
-	result, err = finishPhase(result, held, doc, next == "applied" || blockReason != "")
+	result, err = finishPhase(result, held, doc, next == "applied" || blockReason != "" || replay)
 	if err == nil && blockReason != "" {
 		err = blockedError(current, blockReason)
 	}

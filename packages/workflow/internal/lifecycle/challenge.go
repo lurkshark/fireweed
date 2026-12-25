@@ -86,7 +86,7 @@ func parseChallenge(notes string, fences []challengeFence) (model.Challenge, err
 	}, nil
 }
 
-func submitChallenge(result model.Result, held claim, declaringBlock bool, notes string, fences []challengeFence) (model.Result, error) {
+func submitChallenge(result model.Result, held claim, declaringBlock bool, workerAlias, notes string, fences []challengeFence) (model.Result, error) {
 	state := result.State
 	if _, err := verifyApproval(state, held, declaringBlock); err != nil {
 		return result, err
@@ -102,7 +102,7 @@ func submitChallenge(result model.Result, held claim, declaringBlock bool, notes
 		return result, err
 	}
 	reason := fmt.Sprintf("eval challenge for %s pending review", challenge.ID)
-	blocked, err := saveBlock(state, held, reason, "", &challenge)
+	blocked, err := saveBlock(state, held, reason, "", &challenge, workerAlias)
 	result.State = blocked.State
 	result.PendingChallenge = pendingChallenge(result.State.Change.Document)
 	if err != nil {
@@ -156,19 +156,31 @@ func pendingChallenge(doc contracts.Document) *model.Challenge {
 		return nil
 	}
 	record := mapping(fields)
+	return challengeIdentity(record)
+}
+
+func challengeIdentity(record map[string]any) *model.Challenge {
 	return &model.Challenge{
 		ID: str(record["id"]), Path: str(record["path"]),
 		AttemptRef: str(record["attempt_ref"]), AttemptOID: str(record["attempt_oid"]),
 	}
 }
 
-func checkPendingReview(root, revision string, identity project.Change) error {
-	// A working edit cannot clear the recorded review.
+func checkPendingChallengeTransition(root, revision string, identity project.Change) error {
+	// Read controller state from the commit even if the change was edited.
 	data, err := gitstore.ReadAt(root, revision, identity.Path)
-	if err == nil {
-		if doc, err := contracts.ParseDocument(string(data)); err == nil && pendingChallenge(doc) != nil {
-			return pendingReviewError(identity.Path)
-		}
+	if err != nil {
+		return nil
+	}
+	doc, err := contracts.ParseDocument(string(data))
+	if err != nil {
+		return nil
+	}
+	switch {
+	case pendingChallenge(doc) != nil:
+		return pendingReviewError(identity.Path)
+	case pendingReplay(doc) != nil:
+		return pendingReplayError(identity.Path)
 	}
 	return nil
 }
@@ -199,13 +211,18 @@ func SavedChallenge(root, selector string) (model.Challenge, error) {
 	if pending == nil {
 		return result, failure("P01", change.Path, "change has no pending eval challenge")
 	}
+	return readChallengeAttempt(repo.Root, change, *pending)
+}
+
+func readChallengeAttempt(root string, change project.Change, pending model.Challenge) (model.Challenge, error) {
+	var result model.Challenge
 	name := pending.AttemptRef
 	value, ok := strings.CutPrefix(name, attemptsPrefix+change.Slug+"/")
 	number, err := strconv.Atoi(value)
 	if !ok || err != nil || number <= 0 || strconv.Itoa(number) != value || pending.AttemptOID == "" {
 		return result, failure("P01", change.Path, "invalid saved attempt identity for pending eval challenge")
 	}
-	oid, exists, err := gitstore.Ref(repo.Root, name)
+	oid, exists, err := gitstore.Ref(root, name)
 	if err != nil {
 		return result, coded("P01", name, err)
 	}
@@ -215,7 +232,7 @@ func SavedChallenge(root, selector string) (model.Challenge, error) {
 	if oid != pending.AttemptOID {
 		return result, failure("P01", name, "saved challenge attempt OID does not match the pending review: %s", name)
 	}
-	saved, err := readChange(repo.Root, oid, identity)
+	saved, err := readChange(root, oid, change)
 	if err != nil {
 		return result, coded("P01", name, err)
 	}

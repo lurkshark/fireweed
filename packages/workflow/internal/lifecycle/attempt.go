@@ -36,10 +36,10 @@ func block(state model.State, held claim, reason, questions string) (model.Block
 	if _, err := verifyApproval(state, held, questions != ""); err != nil {
 		return result, err
 	}
-	return saveBlock(state, held, reason, questions, nil)
+	return saveBlock(state, held, reason, questions, nil, "")
 }
 
-func saveBlock(state model.State, held claim, reason, questions string, challenge *model.Challenge) (model.BlockResult, error) {
+func saveBlock(state model.State, held claim, reason, questions string, challenge *model.Challenge, workerAlias string) (model.BlockResult, error) {
 	result := model.BlockResult{State: state}
 	root := state.Snapshot.Root
 	doc, err := held.approvedDocument()
@@ -67,6 +67,7 @@ func saveBlock(state model.State, held claim, reason, questions string, challeng
 		doc.Frontmatter[pendingChallengeField] = map[string]any{
 			"id": challenge.ID, "path": challenge.Path,
 			"attempt_ref": attemptRef, "attempt_oid": attempt,
+			"worker": workerAlias,
 		}
 	}
 	change, err := parseChange(state.Change, doc)
