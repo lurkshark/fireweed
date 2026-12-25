@@ -25,6 +25,7 @@ type BoundaryOptOut = model.BoundaryOptOut
 type BlockRequest = model.BlockRequest
 type BlockResult = model.BlockResult
 type RecoverRequest = model.RecoverRequest
+type ReviewRequest = model.ReviewRequest
 type GCRequest = model.GCRequest
 type GCResult = model.GCResult
 
@@ -70,6 +71,21 @@ func Recover(ctx context.Context, request RecoverRequest) (State, error) {
 // SavedChallenge reads the evidence for a pending challenge on the selected change.
 func SavedChallenge(root, change string) (Challenge, error) {
 	return lifecycle.SavedChallenge(root, change)
+}
+
+// Review records the configured reviewer's decision on the selected saved challenge.
+func Review(ctx context.Context, request ReviewRequest) (State, error) {
+	return lifecycle.Review(ctx, request)
+}
+
+// PendingReplay identifies saved implementation work awaiting replay, if any.
+func PendingReplay(root, change string) (*Challenge, error) {
+	return lifecycle.PendingReplay(root, change)
+}
+
+// ResumeReplay restores the saved implementation for a pending replay.
+func ResumeReplay(ctx context.Context, root, change string) (State, error) {
+	return lifecycle.ResumeReplay(ctx, root, change)
 }
 
 func Context(root, change string, full bool) (string, error) {

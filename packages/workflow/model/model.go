@@ -25,12 +25,14 @@ type ApprovedSnapshot struct {
 }
 
 type Request struct {
-	Root    string
-	Change  string
-	Bin     string
-	Agent   string
-	Quick   bool
-	Timeout time.Duration
+	Root   string
+	Change string
+	Bin    string
+	Agent  string
+	// AgentAlias identifies the configured agent invoked by the caller for this step.
+	AgentAlias string
+	Quick      bool
+	Timeout    time.Duration
 }
 
 type Result struct {
@@ -95,6 +97,7 @@ type StatusEntry struct {
 	SavedAttempts    []SavedAttempt
 	PendingRecovery  int // Attempt number to use when retrying an interrupted recovery, or zero.
 	PendingChallenge *Challenge
+	PendingReplay    *Challenge
 }
 
 // Challenge identifies a disputed eval assertion and its saved implementation attempt.
@@ -107,6 +110,15 @@ type Challenge struct {
 	Reproduction string `json:"reproduction"`
 	AttemptRef   string `json:"attempt_ref,omitempty"`
 	AttemptOID   string `json:"attempt_oid,omitempty"`
+}
+
+type ReviewRequest struct {
+	Root        string
+	Change      string
+	Reviewer    string // Configured reviewer alias invoked by the caller.
+	AttemptOID  string
+	Disposition string // implementation, eval, or spec.
+	Rationale   string
 }
 
 type SavedAttempt struct {
