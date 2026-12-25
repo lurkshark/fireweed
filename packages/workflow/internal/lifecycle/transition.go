@@ -8,6 +8,7 @@ import (
 	"maps"
 	"os"
 	"path"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -52,43 +53,40 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 		return result, blockedError(state, reason)
 	}
 
+	root := state.Snapshot.Root
+	tree, err := worktreeTree(root, state.PhaseBase)
+	if err != nil {
+		return result, err
+	}
+	// The submission was read when loading the claim, before capturing the tree.
+	captured, err := readChange(root, tree, state.Change)
+	if err != nil || !reflect.DeepEqual(captured.Document, state.Change.Document) {
+		return result, changedDuringVerification(state.Change.Path)
+	}
 	request.Quick = false
-	result, err = verify(ctx, request, state, held)
+	var submission phaseSubmission
+	result, err = verify(ctx, request, state, held, &submission)
 	if err != nil {
 		return result, verificationFailure{err}
 	}
 
-	// Hooks run in the checkout. Recheck ownership, approved state and zones
-	// before staging any phase changes.
-	current, currentClaim, err := loadHeld(request.Root, state.Change.Path)
-	if err != nil {
-		return result, err
-	}
-	if current.ClaimOID != state.ClaimOID {
-		return result, failure("P02", state.Change.Path, "claim changed during verification")
-	}
-	body, err := verifyApproval(current, currentClaim, false)
-	if err != nil {
-		return result, err
-	}
-	result.State = current
-	if _, err := checkZones(&result); err != nil {
+	if err := checkPhaseStillHeld(&result); err != nil {
 		return result, err
 	}
 
-	doc := current.Change.Document
-	doc.Body = body
+	doc := state.Change.Document
+	doc.Body = submission.body
 	doc.Frontmatter = maps.Clone(doc.Frontmatter)
 	next, blockReason := "applied", ""
 	scope := correction(doc)
 	replay := false
-	switch current.Phase {
+	switch state.Phase {
 	case "evals":
 		next = "audit"
 		if scope != nil {
 			round := integer(doc.Frontmatter["audit_rounds"], 0)
-			report := result.Reports[current.Change.Module]
-			if err := writeJSON(correctionReportPath(current, scope.Challenge, fmt.Sprintf("round-%d", round)), report); err != nil {
+			report := result.Reports[state.Change.Module]
+			if err := writeJSON(correctionReportPath(state, scope.Challenge, fmt.Sprintf("round-%d", round)), report); err != nil {
 				return result, err
 			}
 			// The original pass lives in the review record. A subsequent
@@ -96,17 +94,14 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 			if old, err := contracts.ParseAudit(section(doc, "Audit")); err == nil && old.Pass {
 				doc.Body = contracts.ReplaceSection(doc.Body, "Audit", "\n")
 			}
-		} else if !auditEnabled(current.Snapshot.Config) {
+		} else if !auditEnabled(state.Snapshot.Config) {
 			next = "impl"
 		}
 	case "audit":
-		audit, err := auditSubmission(current, held)
-		if err != nil {
-			return result, err
-		}
+		audit := submission.audit
 		next, blockReason = audit.next, audit.blocked
 		if scope != nil && next == "impl" {
-			doc.Frontmatter[pendingReplayField] = current.PhaseBase
+			doc.Frontmatter[pendingReplayField] = state.PhaseBase
 			replay = true
 		}
 		_, separator := splitTrailingBlankLines(section(doc, "Audit"))
@@ -120,14 +115,14 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 		}
 	}
 	doc.Frontmatter["phase"] = next
-	line, err := provenance(current, request.Agent, result.Reports)
+	line, err := provenance(state, request.Agent, result.Reports)
 	if err != nil {
 		return result, err
 	}
 	doc.Body = appendSection(doc, "Provenance", line)
-	result, err = finishPhase(result, held, doc, next == "applied" || blockReason != "" || replay)
+	result, err = finishPhase(result, held, doc, tree, next == "applied" || blockReason != "" || replay)
 	if err == nil && blockReason != "" {
-		err = blockedError(current, blockReason)
+		err = blockedError(state, blockReason)
 	}
 	return result, err
 }
@@ -179,33 +174,16 @@ func provenance(state model.State, agent string, reports map[string]checks.Repor
 		sha256.Sum256([]byte(book)), total, failing, passing), nil
 }
 
-func finishPhase(result model.Result, held claim, doc contracts.Document, release bool) (model.Result, error) {
+func finishPhase(result model.Result, held claim, doc contracts.Document, verifiedTree string, release bool) (model.Result, error) {
 	state := result.State
-	root, pending := state.Snapshot.Root, state.Change.Path
+	root := state.Snapshot.Root
 	phase := str(doc.Frontmatter["phase"])
 	identity := state.Change
 	var files []fileEdit
+	var applicationErr error
 	if phase == "applied" {
-		for _, d := range project.Check(root) {
-			if !d.Warning {
-				result.Diagnostics = append(result.Diagnostics, d)
-				return result, staticFailure([]project.Diagnostic{d})
-			}
-		}
-		spec, err := appliedSpec(state)
-		if err != nil {
-			return result, err
-		}
-		if spec.name != "" {
-			files = append(files, spec)
-		}
 		identity.Path = archivePath(state.Change)
-		if _, err := os.Lstat(disk(root, identity.Path)); err == nil {
-			return result, failure("P01", identity.Path, "archive already exists: %s", identity.Path)
-		} else if !os.IsNotExist(err) {
-			return result, err
-		}
-		files = append(files, fileEdit{name: pending, remove: true})
+		files, applicationErr = prepareApplication(&result, identity.Path)
 	}
 	text, err := contracts.RenderDocument(doc)
 	if err != nil {
@@ -215,6 +193,13 @@ func finishPhase(result model.Result, held claim, doc contracts.Document, releas
 	change, err := parseChange(identity, doc)
 	if err != nil {
 		return result, err
+	}
+	// Capture the work for the commit before applying the controller's own edits.
+	if err := checkVerifiedTree(&result, verifiedTree); err != nil {
+		return result, err
+	}
+	if applicationErr != nil {
+		return result, applicationErr
 	}
 	rollback, err := editFiles(root, files)
 	if err != nil {
@@ -228,7 +213,17 @@ func finishPhase(result model.Result, held claim, doc contracts.Document, releas
 		}
 	}
 
-	commit, err := snapshotWorktree(root, state.PhaseBase, fmt.Sprintf("%s: %s", state.Phase, numberedName(change)))
+	var commit string
+	err = tempIndex(root, verifiedTree, func(index map[string]string) error {
+		for _, edit := range files {
+			if err := edit.stage(root, index); err != nil {
+				return err
+			}
+		}
+		var err error
+		commit, err = commitIndex(root, state.PhaseBase, state.Phase+": "+numberedName(change), index)
+		return err
+	})
 	if err != nil {
 		return result, errors.Join(err, rollback())
 	}
@@ -248,6 +243,31 @@ func finishPhase(result model.Result, held claim, doc contracts.Document, releas
 	result.State.Head, result.State.PhaseBase, result.State.ClaimOID = commit, commit, claimOID
 	_, err = git(root, "reset", "-q", commit, "--", ".")
 	return result, err
+}
+
+func prepareApplication(result *model.Result, archive string) ([]fileEdit, error) {
+	state := result.State
+	root := state.Snapshot.Root
+	for _, d := range project.Check(root) {
+		if !d.Warning {
+			result.Diagnostics = append(result.Diagnostics, d)
+			return nil, staticFailure([]project.Diagnostic{d})
+		}
+	}
+	spec, err := appliedSpec(state)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := os.Lstat(disk(root, archive)); err == nil {
+		return nil, failure("P01", archive, "archive already exists: %s", archive)
+	} else if !os.IsNotExist(err) {
+		return nil, err
+	}
+	var files []fileEdit
+	if spec.name != "" {
+		files = append(files, spec)
+	}
+	return append(files, fileEdit{name: state.Change.Path, remove: true}), nil
 }
 
 func appliedSpec(state model.State) (fileEdit, error) {
@@ -320,6 +340,28 @@ type fileEdit struct {
 	remove   bool
 }
 
+// Stage the controller's edits on the verified tree without rereading the checkout.
+func (edit fileEdit) stage(root string, index map[string]string) error {
+	if edit.remove {
+		_, err := gitInput(root, nil, index, "update-index", "--force-remove", "--", edit.name)
+		return err
+	}
+	entry, err := gitInput(root, nil, index, "--literal-pathspecs", "ls-files", "--stage", "-z", "--", edit.name)
+	if err != nil {
+		return err
+	}
+	mode := "100644"
+	if strings.HasPrefix(entry, "100755 ") {
+		mode = "100755"
+	}
+	blob, err := gitstore.WriteBlob(root, edit.contents)
+	if err != nil {
+		return err
+	}
+	_, err = gitInput(root, nil, index, "update-index", "--add", "--cacheinfo", mode, blob, edit.name)
+	return err
+}
+
 func (edit fileEdit) apply(root string) error {
 	if edit.remove {
 		err := os.Remove(disk(root, edit.name))
@@ -368,6 +410,19 @@ func snapshotWorktree(root, base, message string) (string, error) {
 	return commit, err
 }
 
+func worktreeTree(root, base string) (string, error) {
+	var tree string
+	err := tempIndex(root, base, func(index map[string]string) error {
+		if err := stageWorktree(root, index); err != nil {
+			return err
+		}
+		var err error
+		tree, err = writeIndexTree(root, index)
+		return err
+	})
+	return tree, err
+}
+
 func stageWorktree(root string, index map[string]string) error {
 	tracked, err := gitInput(root, nil, index, "diff", "--name-only", "--no-renames", "-z", "--")
 	if err != nil {
@@ -406,12 +461,17 @@ func stageWorktree(root string, index map[string]string) error {
 	return err
 }
 
-func commitIndex(root, parent, message string, env map[string]string) (string, error) {
+func writeIndexTree(root string, env map[string]string) (string, error) {
 	tree, err := gitInput(root, nil, env, "write-tree")
+	return strings.TrimSpace(tree), err
+}
+
+func commitIndex(root, parent, message string, env map[string]string) (string, error) {
+	tree, err := writeIndexTree(root, env)
 	if err != nil {
 		return "", err
 	}
-	commit, err := git(root, "commit-tree", strings.TrimSpace(tree), "-p", parent, "-m", message)
+	commit, err := git(root, "commit-tree", tree, "-p", parent, "-m", message)
 	return strings.TrimSpace(commit), err
 }
 

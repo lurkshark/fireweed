@@ -740,6 +740,19 @@ refusal they MUST report the phase, actual and configured sizes and
 corrective setting in diagnostics, leaving the claim available for
 resumption.
 
+### APP-183
+When done receives failing verification reports it MUST identify each
+failing module, testcase, referenced IDs and available failure detail in
+plain and schema-1 diagnostics with retained warnings and cause codes. It
+MUST keep null failure data and direct the operator to correct the work and
+retry done.
+
+### APP-184
+After successful manual verification done MUST identify the resulting phase
+and summarize executed, failed and skipped case counts by evaluated module
+in plain output. It MUST retain full result data in JSON and surface
+reported warnings in both modes.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
