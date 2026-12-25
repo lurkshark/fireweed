@@ -624,6 +624,18 @@ original blocked state or a resumable recovery identified by Status.
 Repeating the same request MUST finish an interrupted recovery without
 duplicate records or overwriting intervening edits.
 
+### FLOW-157
+QueueSummary and Status MUST count each pending change once, as blocked for
+a recorded block, otherwise active for a live claim, waiting for a projected
+blocking rule, or eligible otherwise. They MUST exclude archives and report
+the sum as the pending total.
+
+### FLOW-158
+QueueSummary MUST distinguish an empty queue from pending work with no
+eligible entries and from a queue with eligible work. Its waiting
+classification MUST follow FLOW-102 through FLOW-105 even when earlier
+pending graph edits affect dependencies.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.
