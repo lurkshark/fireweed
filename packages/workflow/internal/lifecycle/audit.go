@@ -1,7 +1,8 @@
 package lifecycle
 
 import (
-	"regexp"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -9,8 +10,7 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow/model"
 )
 
-var findingPattern = regexp.MustCompile(`^- (\[untestable\] )?([A-Z0-9]+-[0-9]+): "(.*)"\s+(?:—|–|-)\s+(.+)$`)
-var auditID = regexp.MustCompile(`^[A-Z0-9]+-[0-9]+$`)
+const auditPassRequired = "audit requires Checked IDs and No findings"
 
 type auditResult struct {
 	text    string
@@ -21,90 +21,108 @@ type auditResult struct {
 
 func auditSubmission(state model.State, held claim) (auditResult, error) {
 	result := auditResult{next: "impl", rounds: integer(state.Change.Document.Frontmatter["audit_rounds"], 0)}
-	approved, err := held.approvedDocument()
+	body := section(state.Change.Document, "Audit")
+	submission, err := contracts.ParseAudit(body)
 	if err != nil {
-		return result, err
+		return result, auditParseError(state.Change.Path, body, err)
 	}
 	specs, err := items(moduleNamed(state.Snapshot, state.Change.Module).Document, "Specs")
 	if err != nil {
 		return result, err
 	}
-
-	allowed := make(map[string]bool)
-	if result.rounds > 0 {
-		for _, line := range strings.Split(section(approved, "Audit"), "\n") {
-			if match := findingPattern.FindStringSubmatch(strings.TrimSpace(line)); match != nil {
-				allowed[match[2]] = true
+	if submission.Pass {
+		for _, id := range changedIDs(state.Change, specs) {
+			if !slices.Contains(submission.CheckedIDs, id) {
+				return result, failure("P09", state.Change.Path, "audit did not check %s", id)
 			}
 		}
-	}
-	var findings, checked []string
-	var noFindings, hasChecked, untestable bool
-	for _, line := range strings.Split(section(state.Change.Document, "Audit"), "\n") {
-		line = strings.TrimSpace(line)
-		switch {
-		case line == "":
-		case line == "No findings":
-			noFindings = true
-		case strings.HasPrefix(line, "Checked IDs:"):
-			hasChecked = true
-			checked = append(checked, parseAuditIDs(strings.TrimPrefix(line, "Checked IDs:"))...)
-		case strings.HasPrefix(line, "No findings; checked "):
-			noFindings, hasChecked = true, true
-			checked = append(checked, parseAuditIDs(strings.TrimPrefix(line, "No findings; checked "))...)
-		default:
-			match := findingPattern.FindStringSubmatch(line)
-			if match == nil || match[3] == "" {
-				return result, failure("P09", state.Change.Path, "malformed audit submission: %s", line)
-			}
-			if result.rounds != 0 && !allowed[match[2]] {
-				continue
-			}
-			for _, spec := range specs {
-				if spec.ID == match[2] && strings.Contains(spec.Body, match[3]) {
-					findings = append(findings, line)
-					untestable = untestable || match[1] != ""
-					break
-				}
+		known := itemIDs(specs)
+		for _, id := range submission.CheckedIDs {
+			if !slices.Contains(known, id) {
+				return result, failure("P09", state.Change.Path, "audit checked unknown spec ID %s", id)
 			}
 		}
-	}
-	if len(findings) > 0 {
-		result.text = "\n" + strings.Join(findings, "\n") + "\n\n"
-		switch {
-		case untestable:
-			result.blocked = "audit found an untestable clause"
-		case result.rounds >= integer(mapping(state.Snapshot.Config["audit"])["max_rounds"], 2):
-			result.blocked = "audit round limit reached"
-		default:
-			result.next = "evals"
-			result.rounds++
+		verdict := "No findings; checked"
+		if len(submission.CheckedIDs) > 0 {
+			verdict += " " + strings.Join(submission.CheckedIDs, ", ")
 		}
-		if result.blocked != "" {
-			result.next = "audit"
-		}
+		result.text = "\n" + verdict + "\n\n"
 		return result, nil
 	}
-	if !noFindings || !hasChecked {
-		return result, failure("P09", state.Change.Path, "audit requires Checked IDs and No findings")
+
+	var allowed []string
+	if result.rounds != 0 {
+		approved, err := held.approvedDocument()
+		if err != nil {
+			return result, err
+		}
+		allowed = priorFindingIDs(approved)
 	}
-	for _, id := range changedIDs(state.Change, specs) {
-		if !slices.Contains(checked, id) {
-			return result, failure("P09", state.Change.Path, "audit did not check %s", id)
+	var findings []string
+	var untestable bool
+	for _, finding := range submission.Findings {
+		if result.rounds != 0 && !slices.Contains(allowed, finding.ID) {
+			continue
+		}
+		if slices.ContainsFunc(specs, func(spec contracts.Item) bool {
+			return spec.ID == finding.ID && strings.Contains(spec.Body, finding.Quote)
+		}) {
+			findings = append(findings, finding.OriginalLine)
+			untestable = untestable || finding.Untestable
 		}
 	}
-	result.text = "\nNo findings; checked " + strings.Join(checked, ", ") + "\n\n"
+	if len(findings) == 0 {
+		return result, failure("P09", state.Change.Path, auditPassRequired)
+	}
+	result.text = "\n" + strings.Join(findings, "\n") + "\n\n"
+	switch {
+	case untestable:
+		result.blocked = "audit found an untestable clause"
+	case result.rounds >= integer(mapping(state.Snapshot.Config["audit"])["max_rounds"], 2):
+		result.blocked = "audit round limit reached"
+	default:
+		result.next = "evals"
+		result.rounds++
+	}
+	if result.blocked != "" {
+		result.next = "audit"
+	}
 	return result, nil
 }
 
-func parseAuditIDs(text string) []string {
-	var ids []string
-	for _, id := range strings.Fields(strings.ReplaceAll(text, ",", " ")) {
-		if auditID.MatchString(id) {
-			ids = append(ids, id)
+func auditParseError(path, body string, err error) error {
+	var missing *contracts.MissingAuditExplanationError
+	if errors.As(err, &missing) {
+		examples := contracts.Audit{Findings: make([]contracts.AuditFinding, 0, len(missing.Findings))}
+		for _, finding := range missing.Findings {
+			explanation := "Describe the missing assertion here."
+			if finding.Untestable {
+				explanation = "Explain what prevents an assertion here."
+			}
+			examples.Findings = append(examples.Findings, contracts.AuditFinding{
+				ID: finding.ID, Quote: finding.Quote, Untestable: finding.Untestable, Explanation: explanation,
+			})
+		}
+		if example, renderErr := contracts.RenderAudit(examples); renderErr == nil {
+			err = fmt.Errorf("%w. Add a nonempty explanation after the dash, using this format:\n%s", err, strings.TrimSuffix(example, "\n"))
+		}
+		return coded("P09", path, err)
+	}
+	body = strings.TrimSpace(body)
+	if body == "" || body == "No findings" || strings.HasPrefix(body, "Checked IDs:") && !strings.Contains(body, "\n") {
+		err = fmt.Errorf("%s: %w", auditPassRequired, err)
+	}
+	return coded("P09", path, err)
+}
+
+func recordedAuditFindings(doc contracts.Document) []contracts.AuditFinding {
+	var findings []contracts.AuditFinding
+	for _, line := range strings.Split(section(doc, "Audit"), "\n") {
+		if audit, err := contracts.ParseAudit(line); err == nil {
+			findings = append(findings, audit.Findings...)
 		}
 	}
-	return ids
+	return findings
 }
 
 func auditEnabled(config map[string]any) bool {

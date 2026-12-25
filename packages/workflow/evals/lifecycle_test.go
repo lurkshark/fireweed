@@ -980,24 +980,62 @@ func Test_FLOW_032_FLOW_033_FLOW_046_FLOW_135_EvalsDoneAdvancesAndKeepsRunArtifa
 }
 
 func Test_FLOW_034_FLOW_036_FLOW_041_FLOW_046_AuditAcceptsOnlyExactClauseFindingsAndCheckedNoFindings(t *testing.T) {
-	root := fixture(t, "", "", "", "", "")
-	toAudit(t, root)
-	audit(t, root, "- ALP-999: \"Missing MUST clause.\" — invalid ID\n- ALP-001: \"Alpha MUST do something else.\" — invalid quote\nChecked IDs: ALP-001\nNo findings\n")
-	r, err := done(root)
-	if err != nil || r.State.Phase != "impl" || r.State.PhaseBase != head(t, root) {
-		t.Errorf("invalid findings were retained: %#v, %v", r, err)
+	completeAudit := func(t *testing.T, root, submission, wantPhase string) string {
+		t.Helper()
+		before := head(t, root)
+		audit(t, root, submission)
+		result, err := done(root)
+		if err != nil {
+			t.Fatalf("audit Done: %v", err)
+		}
+		after := head(t, root)
+		if result.State.Phase != wantPhase || after == before || result.State.PhaseBase != after {
+			t.Fatalf("audit Done = phase %q, phase base %s, HEAD %s; want %s at a new commit after %s",
+				result.State.Phase, result.State.PhaseBase, after, wantPhase, before)
+		}
+		current, err := workflow.Current(root, "manual")
+		if err != nil || current.PhaseBase != after {
+			t.Errorf("held phase base = %s, error %v; want %s", current.PhaseBase, err, after)
+		}
+		committed, err := contracts.ParseDocument(git(t, root, "show", after+":"+pendingCommitChange))
+		if err != nil {
+			t.Fatalf("parse committed change: %v", err)
+		}
+		if phase := committed.Frontmatter["phase"]; phase != wantPhase {
+			t.Errorf("committed phase = %q, want %q", phase, wantPhase)
+		}
+		body, _ := contracts.Section(committed.Body, "Audit")
+		return strings.TrimSpace(body)
 	}
-	b, _ := os.ReadFile(filepath.Join(root, "changes/0001-manual.md"))
-	if strings.Contains(string(b), "ALP-999") || strings.Contains(string(b), "something else") || !strings.Contains(string(b), "No findings") {
-		t.Errorf("audit normalization = %s", b)
-	}
-	missing := fixture(t, "", "", "", "", "")
-	toAudit(t, missing)
-	audit(t, missing, "No findings\n")
-	before := head(t, missing)
-	if _, err := done(missing); err == nil || head(t, missing) != before {
-		t.Error("No findings without checked IDs accepted or committed")
-	}
+
+	t.Run("discard invalid findings", func(t *testing.T) {
+		root := fixture(t, "", "", "", "", "")
+		toAudit(t, root)
+		const valid = "- ALP-001: \"" + newClause + "\" — missing assertion for the revised value"
+		const submission = "- ALP-999: \"" + newClause + "\" — invalid ID\n" +
+			"- ALP-001: \"Alpha MUST do something else.\" — invalid quote\n" + valid + "\n"
+		if got := completeAudit(t, root, submission, "evals"); got != valid {
+			t.Errorf("committed Audit = %q, want only %q", got, valid)
+		}
+	})
+
+	t.Run("require a complete pass", func(t *testing.T) {
+		root := fixture(t, "", "", "", "", "")
+		toAudit(t, root)
+		before := head(t, root)
+		for _, submission := range []string{"No findings\n", "Checked IDs: ALP-002\nNo findings\n"} {
+			audit(t, root, submission)
+			_, err := done(root)
+			assertErrorCode(t, fmt.Sprintf("audit Done with %q", submission), err, "P09")
+			if head(t, root) != before {
+				t.Fatalf("rejected audit submission %q moved HEAD", submission)
+			}
+		}
+		got := completeAudit(t, root, "Checked IDs: ALP-001\nNo findings\n", "impl")
+		if !strings.Contains(got, "No findings") || !strings.Contains(got, "ALP-001") {
+			t.Errorf("committed Audit = %q, want a No findings verdict checking ALP-001", got)
+		}
+	})
 }
 
 func Test_FLOW_035_FLOW_037_FLOW_038_FLOW_039_FLOW_042_FLOW_043_FLOW_046_FLOW_146_AuditFindingsConvergeAndPersistTwoRoundBound(t *testing.T) {

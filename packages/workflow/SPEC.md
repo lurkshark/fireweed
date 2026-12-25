@@ -567,6 +567,24 @@ with the submitted Audit edit applied to the original, preserving the
 original content and separators outside Audit. It MUST reject changes
 elsewhere in the body and submissions with multiple Audit sections.
 
+### FLOW-148
+AuditScope MUST derive the complete pass list from the approved change and
+projected specs following FLOW-036. It MUST return the full list for initial
+review and only IDs with retained findings for a re-audit following an
+audit return to evals.
+
+### FLOW-149
+For a finding missing its explanation, Verify and Done MUST return P09
+preserving the typed missing-explanation cause and identifying the ID,
+missing explanation and a valid example with the original quote. They MUST
+leave the claim, HEAD, phase and audit_rounds unchanged.
+
+### FLOW-150
+Verify and Done MUST reject mixed pass and finding submissions, malformed
+checked IDs and passes naming unknown IDs with P09. Discarded findings alone
+MUST NOT authorize implementation. With a complete valid pass, Done MUST
+preserve the normalized one-line archived form.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.

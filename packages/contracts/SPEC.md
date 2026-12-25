@@ -68,6 +68,27 @@ ParseItems MUST return a CodedError with code C03 when an item heading is malfor
 ### CON-019
 ParseDocument MUST return a CodedError with code C03 when frontmatter is missing, unterminated, invalid YAML or not a mapping.
 
+### CON-020
+ParseAudit MUST accept No findings and Checked IDs on separate lines in
+either order and the archived one-line `No findings; checked …` form. It
+MUST retain the ordered ID list, allowing an explicitly empty list for
+changes without enforced IDs. It MUST reject invalid ID tokens and
+combinations of a pass with findings.
+
+### CON-021
+ParseAudit MUST parse one or more findings of the form
+`- ID: "exact clause" — explanation`, allowing `[untestable] ` before
+the ID and a spaced em dash,
+en dash or hyphen as separator. It MUST retain each trimmed original line
+and distinguish a missing separator or explanation after a complete nonempty
+quoted clause from other malformed input.
+
+### CON-022
+RenderAudit MUST emit a two-line pass or one line per finding with an em
+dash using the parsed fields. Parsing rendered text MUST recover the same
+IDs, quotes, flags and explanations in order. Rendering MUST reject
+incomplete findings.
+
 ## Decisions
 
 [0128-coded-parse-errors] CodedError exposes an optional Cause error. Error returns the cause's text when present and the code otherwise; Unwrap returns Cause.

@@ -194,6 +194,18 @@ func Approved(root string) (model.ApprovedSnapshot, bool, error) {
 }
 
 func loadHeld(root, selector string) (model.State, claim, error) {
+	state, held, err := loadHeldApproval(root, selector)
+	if err != nil {
+		return state, held, err
+	}
+	state.Change, err = readChange(state.Snapshot.Root, "", changeIdentity(held.Path))
+	if err != nil {
+		return state, held, coded("P03", held.Path, fmt.Errorf("read active change: %w", err))
+	}
+	return state, held, nil
+}
+
+func loadHeldApproval(root, selector string) (model.State, claim, error) {
 	var state model.State
 	var held claim
 	repo, err := gitstore.Inspect(root)
@@ -247,10 +259,8 @@ func loadHeld(root, selector string) (model.State, claim, error) {
 		return state, held, err
 	}
 	state.Run, state.Phase = str(approved.Frontmatter["run"]), str(approved.Frontmatter["phase"])
-	state.Change, err = readChange(repo.Root, "", changeIdentity(held.Path))
-	if err != nil {
-		return state, held, coded("P03", held.Path, fmt.Errorf("read active change: %w", err))
-	}
+	state.Change = changeIdentity(held.Path)
+	state.Change.Document = approved
 	return state, held, nil
 }
 

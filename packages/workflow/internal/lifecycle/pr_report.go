@@ -213,11 +213,8 @@ func writeSelectedChange(body *strings.Builder, snapshot project.Snapshot, endpo
 	categories := make(map[string]map[string]bool)
 	findings := make(map[string]bool)
 	recordFindings := func(doc contracts.Document) {
-		for _, line := range strings.Split(section(doc, "Audit"), "\n") {
-			line = strings.TrimSpace(line)
-			if findingPattern.MatchString(line) {
-				findings[line] = true
-			}
+		for _, finding := range recordedAuditFindings(doc) {
+			findings[finding.OriginalLine] = true
 		}
 	}
 	recordFindings(change.Document)
