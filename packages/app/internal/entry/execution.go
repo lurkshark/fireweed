@@ -70,6 +70,7 @@ type outcomeRow struct {
 	Action      runner.OutcomeAction    `json:"action"`
 	ClaimOID    string                  `json:"claim_oid"`
 	Transport   project.PromptTransport `json:"transport"`
+	ContextMode string                  `json:"context_mode"`
 	PromptBytes int                     `json:"prompt_bytes"`
 	ExitCode    *int                    `json:"exit_code"`
 	LogPath     string                  `json:"log_path,omitempty"`
@@ -95,7 +96,8 @@ func summarizeExecution(outcomes []runner.PhaseOutcome, queue runner.QueueSummar
 		row := outcomeRow{
 			Change: outcome.Change, Run: outcome.Run, Phase: outcome.Phase, Alias: outcome.Alias, Attempt: outcome.Attempt,
 			Kind: outcome.Kind, Action: outcome.Action, ClaimOID: outcome.ClaimOID, Transport: outcome.Transport,
-			PromptBytes: outcome.PromptBytes, ExitCode: outcome.ExitCode, LogPath: outcome.LogPath, SavedRef: outcome.SavedRef,
+			ContextMode: outcome.ContextMode, PromptBytes: outcome.PromptBytes,
+			ExitCode: outcome.ExitCode, LogPath: outcome.LogPath, SavedRef: outcome.SavedRef,
 		}
 		row.describe()
 		if i == len(outcomes)-1 && row.Kind == runner.OutcomeLaunchFailure {
@@ -224,8 +226,9 @@ func (o outcomeRow) writeText(out io.Writer) {
 	fmt.Fprintf(out, "Outcome %q run=%q phase=%s alias=%q attempt=%d kind=%s action=%s claim=%s",
 		o.Change, o.Run, o.Phase, o.Alias, o.Attempt, o.Kind, o.Action, claim)
 	if o.Transport != "" {
-		fmt.Fprintf(out, " transport=%s prompt_bytes=%d", o.Transport, o.PromptBytes)
+		fmt.Fprintf(out, " transport=%s", o.Transport)
 	}
+	fmt.Fprintf(out, " context_mode=%s prompt_bytes=%d", o.ContextMode, o.PromptBytes)
 	if o.ExitCode != nil {
 		fmt.Fprintf(out, " exit_code=%d", *o.ExitCode)
 	}
