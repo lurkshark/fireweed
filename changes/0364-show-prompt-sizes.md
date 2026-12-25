@@ -1,6 +1,6 @@
 ---
 module: app
-phase: audit
+phase: impl
 run: 20261225T204115-12665d3ea2680825144cc405
 ---
 
@@ -40,7 +40,11 @@ and the refusal diagnostics and held claim assertions passed.
 
 The implementation-writable file for plain and schema-1 outcome reporting is
 `packages/app/internal/entry/execution.go`.
+## Audit
+
+No findings; checked APP-182
 ## Provenance
 
 - evals 2026-12-25T20:52:56.723395891Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=489 failing=14 passing=475
+- audit 2026-12-25T20:53:11.633885578Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
