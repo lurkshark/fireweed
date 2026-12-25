@@ -74,14 +74,22 @@ type PRBodyReport struct {
 }
 
 type StatusEntry struct {
-	Slug        string
-	Path        string
-	Module      string
-	Phase       string
-	Blocked     string
-	WaitingOn   string
-	WaitingRule string
-	AuditRounds int
+	Slug            string
+	Path            string
+	Module          string
+	Phase           string
+	Blocked         string
+	WaitingOn       string
+	WaitingRule     string
+	AuditRounds     int
+	SavedAttempts   []SavedAttempt
+	PendingRecovery int // Attempt number to use when retrying an interrupted recovery, or zero.
+}
+
+type SavedAttempt struct {
+	Number     int
+	Compatible bool
+	Reason     string // Refusal reason when incompatible.
 }
 
 type Quarantine struct {
@@ -105,6 +113,13 @@ type BlockResult struct {
 	State      State
 	AttemptRef string
 	AttemptOID string
+}
+
+type RecoverRequest struct {
+	Root    string
+	Change  string
+	Attempt int
+	Reason  string
 }
 
 type GCRequest struct {

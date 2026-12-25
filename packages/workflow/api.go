@@ -17,10 +17,12 @@ type CostSnapshot = model.CostSnapshot
 type StatusReport = model.StatusReport
 type PRBodyReport = model.PRBodyReport
 type StatusEntry = model.StatusEntry
+type SavedAttempt = model.SavedAttempt
 type Quarantine = model.Quarantine
 type BoundaryOptOut = model.BoundaryOptOut
 type BlockRequest = model.BlockRequest
 type BlockResult = model.BlockResult
+type RecoverRequest = model.RecoverRequest
 type GCRequest = model.GCRequest
 type GCResult = model.GCResult
 
@@ -58,6 +60,9 @@ func IsVerificationFailure(err error) bool { return lifecycle.IsVerificationFail
 
 func Block(request BlockRequest) (BlockResult, error) {
 	return lifecycle.Block(request)
+}
+func Recover(ctx context.Context, request RecoverRequest) (State, error) {
+	return lifecycle.Recover(ctx, request)
 }
 func Context(root, change string, full bool) (string, error) {
 	return lifecycle.Context(root, change, full)
