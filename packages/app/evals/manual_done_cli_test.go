@@ -88,6 +88,9 @@ esac
 	if err != nil || held.Phase != "evals" {
 		t.Fatalf("start fixture: phase=%q err=%v", held.Phase, err)
 	}
+	if held.Change.Module != "alpha" || len(held.Change.Added) != 1 || held.Change.Added[0].ID != "ALP-002" {
+		t.Fatalf("fixture must assign ALP-002 to alpha: module=%q added=%+v", held.Change.Module, held.Change.Added)
+	}
 	appPut(t, root, "packages/alpha/extra.go", "package alpha\n")
 	return root, held
 }
@@ -158,7 +161,8 @@ func manualDoneFailure(t *testing.T, status int, out, stderr string, jsonMode bo
 		if !strings.Contains(output, code+":") || !correct.MatchString(output) || !retry.MatchString(output) {
 			t.Errorf("plain failure needs cause %s and guidance to correct the work and retry done: %q", code, output)
 		}
-		return strings.Split(output, "\n"), nil
+		// A plain diagnostic may include continuation lines for its detail.
+		return regexp.MustCompile(`(?m)^[A-Z][0-9]{2}: `).Split(output, -1), nil
 	}
 	if stderr != "" {
 		t.Errorf("JSON stderr=%q, want empty", stderr)
@@ -210,25 +214,43 @@ func assertManualDoneEvidence(t *testing.T, messages []string, betaReported bool
 	if !betaReported {
 		cases = cases[:2]
 	}
-	text := strings.Join(messages, "\n")
+	// A diagnostic can list several cases. Keep each case header and its
+	// continuation lines together so adjacent cases cannot supply its details.
+	var names []string
+	for _, testcase := range cases {
+		names = append(names, regexp.QuoteMeta(testcase.name))
+	}
+	caseLine := regexp.MustCompile(`(?m)^.*\b(?:` + strings.Join(names, "|") + `)\b.*$`)
+	var evidence []string
+	for _, message := range messages {
+		headings := caseLine.FindAllStringIndex(message, -1)
+		for i, heading := range headings {
+			end := len(message)
+			if i+1 < len(headings) {
+				end = headings[i+1][0]
+			}
+			evidence = append(evidence, message[heading[0]:end])
+		}
+	}
 	for _, want := range cases {
-		if !slices.ContainsFunc(messages, func(message string) bool {
-			if !strings.Contains(message, want.name) || !strings.Contains(message, want.module) {
+		if !slices.ContainsFunc(evidence, func(entry string) bool {
+			heading, _, _ := strings.Cut(entry, "\n")
+			if !strings.Contains(heading, want.name) || !strings.Contains(heading, want.module) {
 				return false
 			}
 			for _, id := range want.ids {
-				if !strings.Contains(message, id) {
+				if !strings.Contains(heading, id) {
+					return false
+				}
+			}
+			for _, detail := range want.details {
+				if !strings.Contains(entry, detail) {
 					return false
 				}
 			}
 			return true
 		}) {
-			t.Errorf("diagnostics must identify %s testcase %s with IDs %v: %q", want.module, want.name, want.ids, messages)
-		}
-		for _, detail := range want.details {
-			if !strings.Contains(text, detail) {
-				t.Errorf("diagnostics omitted %s %s failure detail %q: %q", want.module, want.name, detail, messages)
-			}
+			t.Errorf("diagnostics must identify %s testcase %s with IDs %v and details %q: %q", want.module, want.name, want.ids, want.details, messages)
 		}
 	}
 }
@@ -242,9 +264,20 @@ func assertManualDoneJSON(t *testing.T, root, out string, held workflow.State) {
 	}
 	const archive = "changes/archive/0001-manual.md"
 	if state := result.State; state.Phase != "applied" || state.Run != held.Run ||
-		state.Change.Path != archive || state.Head != manualDoneGitOutput(t, root, "rev-parse", "HEAD") {
-		t.Errorf("JSON state: phase=%q run=%q change=%q head=%q", state.Phase, state.Run, state.Change.Path, state.Head)
+		state.Head != manualDoneGitOutput(t, root, "rev-parse", "HEAD") {
+		t.Errorf("JSON state: phase=%q run=%q head=%q", state.Phase, state.Run, state.Head)
 	}
+	var raw struct {
+		State map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
+		t.Fatalf("decode done state: %v", err)
+	}
+	wantChange := held.Change
+	wantChange.Path = archive
+	wantChange.Document = recoverCLIDocument(t, root, archive)
+	statusEqualField(t, raw.State, "Change", wantChange)
+
 	cost := manualDoneBudget(t, root, held.Run, "impl", "", migrateDiagnostics(t, out))
 	if !reflect.DeepEqual(result.Costs, cost.Modules) {
 		t.Errorf("JSON result costs = %+v, want %+v", result.Costs, cost.Modules)
