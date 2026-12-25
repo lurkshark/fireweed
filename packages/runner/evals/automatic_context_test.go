@@ -400,25 +400,44 @@ func Test_RUN_093_ApprovedBudgetRefusesMandatoryContextAndKeepsStagedWork(t *tes
 func Test_RUN_093_AuditBudgetRefusesBeforeLaunch(t *testing.T) {
 	const limit = 127
 	f := singleVerificationFixture(t)
-	automaticContextSettings(t, f, fmt.Sprintf("  context: compact\n  max_prompt_bytes: %d\n", limit))
-	nextCommit(t, f.root, "approve audit prompt budget fixture")
+	automaticContextSettings(t, f, "  context: compact\n")
+	nextCommit(t, f.root, "approve compact audit context without a budget")
 	prepareHeldAudit(t, runner.RunRequest{Root: f.root, Timeout: 20 * time.Second})
+	change := nextRead(t, f.root, nextChange)
+
+	// Capture the complete prompt without advancing audit or editing its inputs.
+	auditBeforeEdit(t, f, "exit 19\n")
+	calibration, err := f.run(false)
+	if err == nil || len(calibration.Steps) != 1 || calibration.Steps[0].Agent.ExitCode != 19 {
+		t.Fatalf("unlimited audit did not capture a prompt: steps=%d error=%v", len(calibration.Steps), err)
+	}
+	prompt := nextRead(t, f.logDir, "audit.prompt")
+	if len(prompt) <= len(change) || !strings.Contains(prompt, change) {
+		t.Fatal("captured audit prompt must include the change and additional inputs")
+	}
+	auditWorkspaceGone(t, f)
+
+	// Reapprove with a budget while keeping the same audit inputs and run.
+	if err := workflow.Release(f.root, nextChange); err != nil {
+		t.Fatal(err)
+	}
+	automaticContextSettings(t, f, fmt.Sprintf("  max_prompt_bytes: %d\n", limit))
+	nextCommit(t, f.root, "approve audit prompt budget fixture")
+	if _, err := workflow.Start(f.root, nextChange); err != nil {
+		t.Fatal(err)
+	}
 	held, err := workflow.Current(f.root, nextChange)
 	if err != nil {
 		t.Fatal(err)
 	}
-	change := nextRead(t, f.root, nextChange)
+	if held.Phase != "audit" || held.Run != calibration.State.Run || nextRead(t, f.root, nextChange) != change {
+		t.Fatal("reapproval changed the audit inputs or run")
+	}
+	before := nextInvocations(t, f)
 
 	result, err := f.run(false)
-	var measured int
-	if len(result.Outcomes) == 1 {
-		measured = result.Outcomes[0].PromptBytes
-	}
-	assertPromptBudgetRefusal(t, result, err, held, 1, measured, limit, "fixture-auditor")
-	if measured < len(change) {
-		t.Errorf("refused audit counted %d bytes, fewer than the %d-byte mandatory change", measured, len(change))
-	}
-	if len(result.Steps) != 0 || len(nextInvocations(t, f)) != 1 || nextRead(t, f.root, nextChange) != change {
+	assertPromptBudgetRefusal(t, result, err, held, 1, len(prompt), limit, "fixture-auditor")
+	if len(result.Steps) != 0 || !slices.Equal(nextInvocations(t, f), before) || nextRead(t, f.root, nextChange) != change {
 		t.Error("budget refusal launched the auditor or modified the held change")
 	}
 }
