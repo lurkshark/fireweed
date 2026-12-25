@@ -1,5 +1,4 @@
 ---
-blocked: 'audit verification failed after 2 attempts: audit requires Checked IDs and No findings'
 module: app
 phase: audit
 run: 20261225T214334-ef103e5ecfb681e927fbadfb
