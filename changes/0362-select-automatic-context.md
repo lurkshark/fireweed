@@ -4,7 +4,7 @@ bases:
     RUN-013: d3f1d4b1
     RUN-022: 9018a1b8
 module: runner
-phase: audit
+phase: impl
 run: 20261225T191950-f5dd81b786b8046f9317d00b
 ---
 
@@ -84,7 +84,8 @@ metadata, and `packages/runner/internal/policy/policy.go` for prompt policy.
 - evals 2026-12-25T19:35:06.604617814Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=312 failing=22 passing=290
 - audit 2026-12-25T19:36:03.847127901Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-25T19:47:17.13295778Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=312 failing=22 passing=290
+- audit 2026-12-25T19:47:32.993433597Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
 ## Audit
 
-- RUN-093: "Next MUST report mode and exact prompt bytes per phase attempt" — For an over-budget audit, the eval takes the expected byte count from the refusal outcome itself. Reporting only the change file’s byte count in both the outcome and the P01 message would pass, even though the final prompt also contains the projected spec, playbook and eval inventory.
+No findings; checked RUN-013, RUN-022, RUN-092, RUN-093
