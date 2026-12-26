@@ -1,6 +1,6 @@
 ---
 module: project
-phase: impl
+phase: applied
 run: 20261226T031444-f01e580b275411845c13dc81
 ---
 
@@ -70,6 +70,7 @@ for PRJ-096 through PRJ-099. The public API delegates to disposable stubs in
 
 - evals 2026-12-26T03:22:06.648098777Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=394 failing=17 passing=377
 - audit 2026-12-26T03:22:20.6670635Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-26T04:00:27.588906287Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1740 failing=0 passing=1740
 
 ## Audit
 
