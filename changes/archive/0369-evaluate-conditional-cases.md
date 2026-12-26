@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: checks
-phase: impl
+phase: applied
 run: 20261225T234746-be8b90c5ea91d0529deeef39
 ---
 
@@ -67,6 +67,7 @@ no C10 error or per-declaration result.
 - audit 2026-12-26T00:00:51.227285743Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-26T00:10:38.929264586Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=172 failing=21 passing=151
 - audit 2026-12-26T00:10:53.380881211Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-26T00:43:06.27332025Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1319 failing=0 passing=1319
 
 ## Audit
 
