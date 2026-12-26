@@ -1,6 +1,7 @@
 ---
+audit_rounds: 1
 module: checks
-phase: audit
+phase: evals
 run: 20261225T234746-be8b90c5ea91d0529deeef39
 ---
 
@@ -57,4 +58,8 @@ CHK-092. Implementation can replace the stub in
 ## Provenance
 
 - evals 2026-12-25T23:59:59.908199978Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=171 failing=20 passing=151
+- audit 2026-12-26T00:00:51.227285743Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
+## Audit
+
+- CHK-091: "require another executed referencing case for currently reachable behavior" — The passing pending case has an executed sibling for the same ID. No eval asserts that RequireConditionalCases returns C10 when the passing pending case is the only executed case referencing its ID.
