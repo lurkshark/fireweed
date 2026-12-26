@@ -1,6 +1,7 @@
 package project
 
 import (
+	"github.com/lurkshark/fireweed/packages/project/internal/buildcache"
 	"github.com/lurkshark/fireweed/packages/project/internal/fixture"
 	"github.com/lurkshark/fireweed/packages/project/internal/history"
 	"github.com/lurkshark/fireweed/packages/project/internal/queue"
@@ -16,6 +17,9 @@ type StaleSpec = model.StaleSpec
 type Diagnostic = model.Diagnostic
 type AgentProfile = model.AgentProfile
 type PromptTransport = model.PromptTransport
+type BuildPolicy = model.BuildPolicy
+type BuildCachePolicy = model.BuildCachePolicy
+type BuildCacheEntry = model.BuildCacheEntry
 
 const (
 	PromptStdin  = model.PromptStdin
@@ -39,6 +43,32 @@ func ResolveAgentCommand(config map[string]any, role, alias string) (command any
 // ResolveAgentProfile selects an agent and reports its prompt transport.
 func ResolveAgentProfile(config map[string]any, role, alias string) (AgentProfile, error) {
 	return fixture.ResolveAgentProfile(config, role, alias)
+}
+
+// ResolveBuildPolicy reads the optional build settings from project configuration.
+func ResolveBuildPolicy(config map[string]any) (BuildPolicy, error) {
+	return buildcache.ResolveBuildPolicy(config)
+}
+
+// AcquireBuildCache returns the cache environment assignment and a function
+// that releases this acquisition. Call release when the caller is done using it.
+func AcquireBuildCache(root string, policy BuildCachePolicy) (env map[string]string, release func() error, err error) {
+	return buildcache.AcquireBuildCache(root, policy)
+}
+
+// BuildCacheUsage reports the repository's owned build cache entries.
+func BuildCacheUsage(root string) ([]BuildCacheEntry, error) {
+	return buildcache.BuildCacheUsage(root)
+}
+
+// PlanBuildCacheCleanup previews inactive owned entries eligible for cleanup.
+func PlanBuildCacheCleanup(root string) ([]BuildCacheEntry, error) {
+	return buildcache.PlanBuildCacheCleanup(root)
+}
+
+// CleanBuildCache rechecks the requested keys and reports entries it removed.
+func CleanBuildCache(root string, keys []string) ([]BuildCacheEntry, error) {
+	return buildcache.CleanBuildCache(root, keys)
 }
 
 func ValidateGraph(modules []Module) error { return fixture.ValidateGraph(modules) }

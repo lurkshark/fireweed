@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -45,6 +46,17 @@ func Run(ctx context.Context, request model.Request) (model.Result, error) {
 	sort.Strings(keys)
 	for _, key := range keys {
 		cmd.Env = append(cmd.Env, key+"="+request.Env[key])
+	}
+	if len(request.UnsetEnv) > 0 {
+		unset := make(map[string]struct{}, len(request.UnsetEnv))
+		for _, key := range request.UnsetEnv {
+			unset[key] = struct{}{}
+		}
+		cmd.Env = slices.DeleteFunc(cmd.Env, func(entry string) bool {
+			key, _, _ := strings.Cut(entry, "=")
+			_, removed := unset[key]
+			return removed
+		})
 	}
 	cmd.Stdin = bytes.NewReader(request.Input)
 	var stdout, stderr bytes.Buffer

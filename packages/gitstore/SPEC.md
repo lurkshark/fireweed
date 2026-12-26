@@ -50,8 +50,10 @@ matching `Result.ExitCode`. An error from a failure to launch MUST NOT match
 return an error matching `context.Canceled` via `errors.Is`.
 
 ### GIT-012
-Run MUST inherit the caller's environment and apply Request.Env as per-variable
-overrides to the launched process. Omitted keys MUST retain their inherited values.
+Run MUST inherit the caller’s environment and apply Request.Env as
+per-variable overrides for the child. It MUST omit every key named in
+Request.UnsetEnv even if also supplied in Env. Other inherited keys MUST
+retain their values, distinguishing an empty override from an absent key.
 
 ## Decisions
 
