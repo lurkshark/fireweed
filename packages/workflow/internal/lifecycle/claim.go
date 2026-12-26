@@ -236,6 +236,9 @@ func loadHeldApproval(root, selector string) (model.State, claim, error) {
 			return state, held, coded("P02", ch.Slug, err)
 		}
 		if !found {
+			if err := checkPendingChallengeTransition(repo.Root, repo.Head, ch); err != nil {
+				return state, held, err
+			}
 			return state, held, failure("P02", ch.Slug, "change has no claim: %s", ch.Slug)
 		}
 		held, err = readClaim(repo.Root, ref{name, oid})
@@ -251,7 +254,7 @@ func loadHeldApproval(root, selector string) (model.State, claim, error) {
 		state.ClaimOID = oid
 	}
 	if held.Recovery != nil {
-		return state, held, failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+		return state, held, held.restorationPendingError()
 	}
 	state.Head, state.PhaseBase = repo.Head, held.Base
 	state.Snapshot, err = held.snapshot(repo.Root)
@@ -263,6 +266,9 @@ func loadHeldApproval(root, selector string) (model.State, claim, error) {
 		return state, held, err
 	}
 	state.Run, state.Phase = str(approved.Frontmatter["run"]), str(approved.Frontmatter["phase"])
+	if pendingChallenge(approved) != nil {
+		return state, held, pendingReviewError(held.Path)
+	}
 	state.Change = changeIdentity(held.Path)
 	state.Change.Document = approved
 	return state, held, nil
@@ -287,7 +293,7 @@ func Release(root, selector string) error {
 			return failure("P02", "", "worktree holds no change")
 		}
 		if held.Recovery != nil {
-			return failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+			return held.restorationPendingError()
 		}
 		return releaseClaim(repo.Root, held.Slug, oid)
 	}
@@ -315,7 +321,7 @@ func Release(root, selector string) error {
 		return failure("P02", ch.Slug, "claim belongs to another worktree or change")
 	}
 	if held.Recovery != nil {
-		return failure("P02", held.Path, "recovery of attempt %d is pending", held.Recovery.Attempt)
+		return held.restorationPendingError()
 	}
 	return releaseClaim(repo.Root, ch.Slug, oid)
 }
@@ -333,7 +339,11 @@ func queuedStatus(root string, queue []project.Change) ([]model.StatusEntry, err
 	for _, change := range queue {
 		fields := change.Document.Frontmatter
 		entry := model.StatusEntry{Slug: change.Slug, Path: change.Path, Module: change.Module,
-			Phase: str(fields["phase"]), Blocked: str(fields["blocked"]), AuditRounds: integer(fields["audit_rounds"], 0)}
+			Phase: str(fields["phase"]), Blocked: str(fields["blocked"]), AuditRounds: integer(fields["audit_rounds"], 0),
+			PendingChallenge: pendingChallenge(change.Document)}
+		if entry.PendingChallenge != nil && entry.Blocked == "" {
+			entry.Blocked = pendingReviewReason
+		}
 		if entry.Phase == "" {
 			entry.Phase = "queued"
 		}
@@ -411,7 +421,11 @@ func start(root, selector string, attempt int) (model.State, error) {
 		if err != nil {
 			return state, err
 		}
-		if _, err := selectChange(paths, selector); err != nil {
+		identity, err := selectChange(paths, selector)
+		if err != nil {
+			return state, err
+		}
+		if err := checkPendingChallengeTransition(root, repo.Head, identity); err != nil {
 			return state, err
 		}
 	}
@@ -432,6 +446,11 @@ func start(root, selector string, attempt int) (model.State, error) {
 	}
 
 	state.Head, state.PhaseBase, state.Change = repo.Head, repo.Head, change
+	if selector == "" {
+		if err := checkPendingChallengeTransition(root, repo.Head, change); err != nil {
+			return state, err
+		}
+	}
 	fields := change.Document.Frontmatter
 	state.Phase, state.Run = str(fields["phase"]), str(fields["run"])
 	regenerate, _ := fields["regenerate"].(bool)

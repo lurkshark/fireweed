@@ -95,10 +95,14 @@ func budgetWarnings(snapshot project.Snapshot, costs []model.ModuleCost) []proje
 
 func retainReport(state model.State, module string, report checks.Report) error {
 	dir := runPath(state.Snapshot.Root, state.Run, state.Phase)
+	return writeJSON(reportPath(dir, module), report)
+}
+
+func reportPath(dir, module string) string {
 	if strings.EqualFold(module, "costs") {
 		dir = filepath.Join(dir, "reports")
 	}
-	return writeJSON(filepath.Join(dir, module+".json"), report)
+	return filepath.Join(dir, module+".json")
 }
 
 func retainCosts(state model.State, costs []model.ModuleCost, diagnostics []project.Diagnostic) error {

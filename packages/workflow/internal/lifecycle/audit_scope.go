@@ -24,10 +24,25 @@ func AuditScope(root, change string) (requiredIDs, findingIDs []string, err erro
 		return nil, nil, err
 	}
 	requiredIDs = changedIDs(approved, specs)
-	if integer(approved.Document.Frontmatter["audit_rounds"], 0) == 0 {
+	findingIDs, restricted := auditFindingScope(approved.Document)
+	if !restricted {
 		return requiredIDs, slices.Clone(requiredIDs), nil
 	}
-	return requiredIDs, priorFindingIDs(approved.Document), nil
+	return requiredIDs, findingIDs, nil
+}
+
+func auditFindingScope(approved contracts.Document) ([]string, bool) {
+	if scope := correction(approved); scope != nil {
+		prior := priorFindingIDs(approved)
+		if len(prior) == 0 || slices.Contains(prior, scope.ID) {
+			return []string{scope.ID}, true
+		}
+		return nil, true
+	}
+	if integer(approved.Frontmatter["audit_rounds"], 0) != 0 {
+		return priorFindingIDs(approved), true
+	}
+	return nil, false
 }
 
 func priorFindingIDs(approved contracts.Document) []string {

@@ -48,6 +48,16 @@ func verify(ctx context.Context, request model.Request, state model.State, held 
 	if _, err := checkZones(&result); err != nil {
 		return result, err
 	}
+	if scope := correction(state.Change.Document); scope != nil {
+		if err := verifyCorrectionBase(state, scope); err != nil {
+			return result, err
+		}
+		if state.Phase == "audit" {
+			if err := verifyCorrectionAudit(state, scope, request.AgentAlias); err != nil {
+				return result, err
+			}
+		}
+	}
 	if state.Phase == "audit" {
 		_, err := auditSubmission(state, held)
 		return result, err
@@ -69,7 +79,18 @@ func checkZones(result *model.Result) ([]gitstore.Change, error) {
 		ChangePath: state.Change.Path, Base: state.PhaseBase, Changes: changes,
 		InterfaceDeclared: strings.TrimSpace(section(state.Change.Document, "Interface")) != "",
 	}
-	if evalFix(state.Change) {
+	scope := correction(state.Change.Document)
+	if state.Phase == "evals" && scope != nil {
+		zone.Phase = "audit"
+		zone.Changes = nil
+		module := moduleNamed(state.Snapshot, state.Change.Module)
+		for _, change := range changes {
+			if change.Path == scope.Path && change.OldPath == "" && fileZone(state.Snapshot, module, scope.Path) == "evals" {
+				continue
+			}
+			zone.Changes = append(zone.Changes, change)
+		}
+	} else if evalFix(state.Change) {
 		zone.Phase = "audit"
 		if state.Phase == "evals" {
 			module := moduleNamed(state.Snapshot, state.Change.Module)
@@ -84,6 +105,11 @@ func checkZones(result *model.Result) ([]gitstore.Change, error) {
 		}
 	}
 	diagnostics := checks.Zones(zone)
+	if state.Phase == "evals" && scope != nil {
+		for i := range diagnostics {
+			diagnostics[i].Message = fmt.Sprintf("eval correction cannot edit %s; reviewed eval is %s", diagnostics[i].Path, scope.Path)
+		}
+	}
 	result.Diagnostics = append(result.Diagnostics, diagnostics...)
 	return changes, staticFailure(diagnostics)
 }
@@ -189,8 +215,14 @@ func verifyEvals(ctx context.Context, request model.Request, result model.Result
 
 func requirePhaseResult(state model.State, report checks.Report, specs []contracts.Item, target bool) error {
 	if state.Phase == "evals" && !evalFix(state.Change) {
-		return checks.RequireFailFirst(report, changedIDs(state.Change, specs),
-			stringsOf(state.Change.Document.Frontmatter["already_satisfied"]))
+		if err := checks.RequireFailFirst(report, changedIDs(state.Change, specs),
+			stringsOf(state.Change.Document.Frontmatter["already_satisfied"])); err != nil {
+			return err
+		}
+		if scope := correction(state.Change.Document); scope != nil {
+			return requireRetainedPassingCoverage(state, scope, report)
+		}
+		return nil
 	}
 	if target && state.Phase == "evals" {
 		for _, id := range stringsOf(state.Change.Document.Frontmatter["eval_fix"]) {

@@ -25,19 +25,22 @@ type ApprovedSnapshot struct {
 }
 
 type Request struct {
-	Root    string
-	Change  string
-	Bin     string
-	Agent   string
-	Quick   bool
-	Timeout time.Duration
+	Root   string
+	Change string
+	Bin    string
+	Agent  string
+	// AgentAlias identifies the configured agent invoked by the caller for this step.
+	AgentAlias string
+	Quick      bool
+	Timeout    time.Duration
 }
 
 type Result struct {
-	State       State
-	Reports     map[string]checks.Report
-	Costs       []ModuleCost
-	Diagnostics []project.Diagnostic
+	State            State
+	Reports          map[string]checks.Report
+	Costs            []ModuleCost
+	Diagnostics      []project.Diagnostic
+	PendingChallenge *Challenge
 }
 
 type ModuleCost struct {
@@ -83,16 +86,39 @@ type PRBodyReport struct {
 }
 
 type StatusEntry struct {
-	Slug            string
-	Path            string
-	Module          string
-	Phase           string
-	Blocked         string
-	WaitingOn       string
-	WaitingRule     string
-	AuditRounds     int
-	SavedAttempts   []SavedAttempt
-	PendingRecovery int // Attempt number to use when retrying an interrupted recovery, or zero.
+	Slug             string
+	Path             string
+	Module           string
+	Phase            string
+	Blocked          string
+	WaitingOn        string
+	WaitingRule      string
+	AuditRounds      int
+	SavedAttempts    []SavedAttempt
+	PendingRecovery  int // Attempt number to use when retrying an interrupted recovery, or zero.
+	PendingChallenge *Challenge
+	PendingReplay    *Challenge
+}
+
+// Challenge identifies a disputed eval assertion and its saved implementation attempt.
+type Challenge struct {
+	ID           string `json:"id"`
+	Path         string `json:"path"`
+	Assertion    string `json:"assertion"`
+	Expected     string `json:"expected"`
+	Observed     string `json:"observed"`
+	Reproduction string `json:"reproduction"`
+	AttemptRef   string `json:"attempt_ref,omitempty"`
+	AttemptOID   string `json:"attempt_oid,omitempty"`
+}
+
+type ReviewRequest struct {
+	Root        string
+	Change      string
+	Reviewer    string // Configured reviewer alias invoked by the caller.
+	AttemptOID  string
+	Disposition string // implementation, eval, or spec.
+	Rationale   string
 }
 
 type SavedAttempt struct {

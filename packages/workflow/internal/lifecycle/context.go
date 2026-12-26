@@ -65,6 +65,9 @@ func Context(root, selector string, full bool) (string, error) {
 	if state.ClaimOID != "" && (state.Phase == "evals" || state.Phase == "impl") {
 		fmt.Fprintf(&body, "To declare a block, set `blocked` to a nonempty reason in the YAML frontmatter of `%s` and write your questions under `## Questions`. The controller will save the attempt and record the block.\n", state.Change.Path)
 	}
+	if scope := correction(state.Change.Document); scope != nil && state.Phase == "evals" {
+		fmt.Fprintf(&body, "This reviewed correction is for %s. Edit only `%s` and the editable change sections. Verify on the pre-implementation baseline.\n", scope.ID, scope.Path)
+	}
 	body.WriteString("\n# Other relevant files\n")
 	for _, file := range other {
 		fmt.Fprintf(&body, "- %s (%d bytes)\n", file.path, file.size)

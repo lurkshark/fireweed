@@ -466,7 +466,7 @@ func Test_FLOW_156_InterruptedRecoveryCanBeRetriedWithoutLosingWork(t *testing.T
 	})
 	t.Run("branch held by a Git transaction", func(t *testing.T) {
 		retryRecovery(t, func(req workflow.RecoverRequest) error {
-			return withRecoveryBranchLocked(t, req.Root, func() error {
+			return withGitRefLocked(t, req.Root, localMain, head(t, req.Root), func() error {
 				_, err := workflow.Recover(context.Background(), req)
 				return err
 			})
@@ -474,7 +474,7 @@ func Test_FLOW_156_InterruptedRecoveryCanBeRetriedWithoutLosingWork(t *testing.T
 	})
 }
 
-func withRecoveryBranchLocked(t *testing.T, root string, run func() error) error {
+func withGitRefLocked(t *testing.T, root, ref, oid string, run func() error) error {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -499,7 +499,7 @@ func withRecoveryBranchLocked(t *testing.T, root string, run func() error) error
 			t.Errorf("fixture ref transaction failed: %v: %s", err, &stderr)
 		}
 	}()
-	if _, err := fmt.Fprintf(in, "start\nverify %s %s\nprepare\n", localMain, head(t, root)); err != nil {
+	if _, err := fmt.Fprintf(in, "start\nverify %s %s\nprepare\n", ref, oid); err != nil {
 		t.Fatal(err)
 	}
 	reader := bufio.NewReader(out)
@@ -508,14 +508,14 @@ func withRecoveryBranchLocked(t *testing.T, root string, run func() error) error
 			t.Fatalf("fixture ref transaction = %q, %v; want %q", got, err, want)
 		}
 	}
-	recoveryErr := run()
+	operationErr := run()
 	if _, err := fmt.Fprintln(in, "abort"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := reader.ReadString('\n'); err != nil || got != "abort: ok\n" {
 		t.Fatalf("abort fixture ref transaction = %q, %v", got, err)
 	}
-	return recoveryErr
+	return operationErr
 }
 
 func retryRecovery(t *testing.T, interrupt func(workflow.RecoverRequest) error) {

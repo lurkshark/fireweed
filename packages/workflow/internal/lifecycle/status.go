@@ -90,6 +90,11 @@ func statusRecovery(repo gitstore.Repository, queue []project.Change, entries []
 		entry := &entries[i]
 		if held.Recovery != nil && held.Path == change.Path {
 			entry.PendingRecovery = held.Recovery.Attempt
+			entry.PendingReplay = held.Recovery.Challenge
+		}
+		committed, err := readChange(repo.Root, repo.Head, change)
+		if err == nil && entry.PendingReplay == nil {
+			entry.PendingReplay = pendingReplay(committed.Document)
 		}
 		if entry.Blocked == "" {
 			continue
@@ -104,7 +109,12 @@ func statusRecovery(repo gitstore.Repository, queue []project.Change, entries []
 		}
 		state := model.State{Head: repo.Head, Change: change, Phase: entry.Phase,
 			Run: str(change.Document.Frontmatter["run"])}
-		inputErr := supported(state)
+		var inputErr error
+		if entry.PendingChallenge != nil {
+			inputErr = pendingReviewError(change.Path)
+		} else {
+			inputErr = supported(state)
+		}
 		if inputErr == nil && state.Run == "" {
 			inputErr = fmt.Errorf("blocked change has no recorded run")
 		}
