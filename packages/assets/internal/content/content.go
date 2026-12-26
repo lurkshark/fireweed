@@ -41,6 +41,32 @@ Information   help, version, explain, playbook
 
 func Help() string { return help }
 
+const conditionalCaseGuidance = `Use conditional_cases in the change's YAML frontmatter when a single eval
+depends on a behavior that another change will introduce. For example, this
+entry in scene-book links a pronunciation eval to the reading-glossary change.
+Copy the exact classname and name from the eval hook's JUnit report. The case
+must map to the declared spec ID. Use the prerequisite change's slug in requires
+and explain why the behavior is temporarily unreachable in reason.
+
+~~~yaml
+conditional_cases:
+  - id: CUE-014
+    classname: cue/evals
+    name: Test_CUE_014_GlossaryPronunciation
+    requires: reading-glossary
+    reason: The pronunciation eval needs the glossary command added by reading-glossary.
+~~~
+
+Before the prerequisite lands, the eval hook must still report the exact JUnit
+case, even if it is skipped. Keep separate coverage for reachable behavior
+with another non-skipped eval mapped to the same ID. Collect fail-first evidence
+for reachable behavior when the change requires it.
+
+The declared case must run and pass when Fireweed verifies the prerequisite's
+implementation and after the prerequisite is applied. Fireweed rejects a skip
+from a command availability guard once the case is due.
+`
+
 var playbooks = map[string]string{
 	"author-change": `# Author change
 Read the design, SYSTEM.md and the module spec before writing a change. Give its Motivation a user-visible need or a clause of the design or SYSTEM.md; a probe showing a theoretical failure is insufficient. State each observable behavior at the module interface and keep the change focused. If a requirement costs more than it is worth, narrow or remove the spec and use already_satisfied for behavior the current implementation already meets.
@@ -53,6 +79,7 @@ Use a unique change-local new:<slug> handle for each Added spec. Use lowercase l
 
 Run fireweed stamp <change> after drafting edits under Modified or Removed. If a base is stale, inspect the conflict with fireweed show --stale <change>. Reconcile the edit with the current projected spec before running fireweed stamp again.
 
+` + conditionalCaseGuidance + `
 Do not commit during a worker step.`,
 	"evals": `# Write evals
 Read the change, projected spec and public interface. Add tests for every assigned added, modified or fixed spec ID in the evals zone.
@@ -65,6 +92,7 @@ For structured outputs, assert the values and relationships the spec promises. A
 
 Run the tests against the current implementation and record genuine fail-first evidence: at least one test for each ID must fail, unless the change marks it already_satisfied. Keep implementation out of this step and do not commit.
 
+` + conditionalCaseGuidance + `
 Keep temporary stub behavior in disposable files that remain implementation-writable. Implementation must be able to replace each stub without editing frozen interface files. Before completing evals, identify the implementation-writable files for each missing behavior; create a disposable stub file if needed.
 
 For eval_fix, correct only evals, retain coverage of listed IDs, and require all module evals to pass; fail-first is not required.

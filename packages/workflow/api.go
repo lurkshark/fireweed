@@ -16,6 +16,7 @@ type ModuleCost = model.ModuleCost
 type CostSnapshot = model.CostSnapshot
 type QueueCounts = model.QueueCounts
 type StatusReport = model.StatusReport
+type ConditionalCaseStatus = model.ConditionalCaseStatus
 type PRBodyReport = model.PRBodyReport
 type StatusEntry = model.StatusEntry
 type SavedAttempt = model.SavedAttempt

@@ -109,10 +109,15 @@ func doctor(root string, noAgent bool) response {
 func ci(root, revisionRange string, noDoctor bool, snapshot project.Snapshot) response {
 	const action = "Correct the reported issue and run fireweed ci again."
 	diagnostics := project.Check(root)
+	for i, d := range diagnostics {
+		diagnostics[i].Message = conditionalDiscoveryDetail(root, d.Path, d.Message)
+	}
+	var totals caseCounts
+	var deferred strings.Builder
 	finish := func() response {
 		confirmation := response{}
 		if !hasErrors(diagnostics) {
-			confirmation = message("CI passed.")
+			confirmation = message(strings.TrimSuffix("CI passed. "+totals.text()+"\n"+deferred.String(), "\n"))
 		}
 		return checked(confirmation, diagnostics, action)
 	}
@@ -134,6 +139,19 @@ func ci(root, revisionRange string, noDoctor bool, snapshot project.Snapshot) re
 		return finish()
 	}
 
+	declarations, err := committedConditionalCases(root, "HEAD", "", nil)
+	if err != nil {
+		add(err)
+		return finish()
+	}
+	byModule := make(map[string][]project.ConditionalCase)
+	for _, declaration := range declarations {
+		byModule[declaration.Module] = append(byModule[declaration.Module], declaration)
+		if _, found := moduleByName(snapshot, declaration.Module); !found {
+			add(coded("C10", declaration.ID, fmt.Errorf("%s has no module to evaluate", conditionalCaseText(declaration))))
+		}
+	}
+
 	bin := invokingBin()
 	timeout, err := hookTimeout(snapshot)
 	if err != nil {
@@ -142,7 +160,12 @@ func ci(root, revisionRange string, noDoctor bool, snapshot project.Snapshot) re
 	for _, module := range snapshot.Modules {
 		items, err := specItems(module)
 		if err == nil {
-			_, err = evaluate(snapshot, module.Name, bin, timeout, items)
+			var evaluated coverageReport
+			evaluated, err = evaluate(snapshot, module.Name, bin, timeout, items, byModule[module.Name])
+			totals.Passed += evaluated.Counts.Passed
+			totals.Skipped += evaluated.Counts.Skipped
+			totals.Deferred += evaluated.Counts.Deferred
+			writeDeferred(&deferred, evaluated.ConditionalCases)
 		}
 		if err != nil {
 			add(err)
@@ -183,18 +206,8 @@ func hookTimeout(snapshot project.Snapshot) (time.Duration, error) {
 	return 90 * time.Minute, nil
 }
 
-func evaluate(snapshot project.Snapshot, module, bin string, timeout time.Duration, items []contracts.Item) (checks.Report, error) {
-	report, err := checks.Evaluate(background(), checks.HookRequest{Snapshot: snapshot, Module: module, Bin: bin, Timeout: timeout})
-	if err == nil {
-		err = checks.RequireCoverage(report, items)
-	}
-	if err == nil {
-		err = checks.RequirePass(report, items)
-	}
-	return report, err
-}
-
 func (c command) coverage(root string, approved *workflow.ApprovedSnapshot) response {
+	const action = "Correct the conditional declarations, eval hook or testcases and run fireweed coverage again."
 	name, selector := c.arg(0), c.options["--with-change"]
 	snapshot, items, err := coverageInput(root, name, selector, approved)
 	if err != nil {
@@ -207,9 +220,19 @@ func (c command) coverage(root string, approved *workflow.ApprovedSnapshot) resp
 	if err != nil {
 		return configFailure(err)
 	}
-	report, err := evaluate(snapshot, name, invokingBin(), timeout, items)
+	declarations, err := coverageConditionalCases(root, selector, approved)
 	if err != nil {
-		return operationFailure(err, "Correct the eval hook or testcases and run fireweed coverage again.")
+		return operationFailure(err, action)
+	}
+	var selected []project.ConditionalCase
+	for _, declaration := range declarations {
+		if declaration.Module == name {
+			selected = append(selected, declaration)
+		}
+	}
+	report, err := evaluate(snapshot, name, invokingBin(), timeout, items, selected)
+	if err != nil {
+		return operationFailure(err, action)
 	}
 	var plain strings.Builder
 	for _, item := range items {
@@ -229,6 +252,10 @@ func (c command) coverage(root string, approved *workflow.ApprovedSnapshot) resp
 			}
 		}
 		fmt.Fprintf(&plain, "%s: %s\n", item.ID, outcome)
+	}
+	if len(report.ConditionalCases) > 0 || report.Counts.Skipped > 0 {
+		fmt.Fprintln(&plain, report.Counts.text())
+		writeDeferred(&plain, report.ConditionalCases)
 	}
 	return output(plain.String(), report)
 }

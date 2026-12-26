@@ -387,6 +387,12 @@ worker quick feedback and one controller done for full verification and
 transition. It MUST explain that quick checks cannot authorize a commit and
 that explicit verify, repeated done and CI perform fresh checks.
 
+### AST-093
+The author-change and evals playbooks MUST show a conditional_cases
+declaration identifying a single JUnit case, ID, prerequisite slug and
+reason. They MUST explain separate coverage and fail-first for reachable
+behavior and mandatory execution when the prerequisite lands.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

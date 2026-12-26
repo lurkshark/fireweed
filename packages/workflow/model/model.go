@@ -38,6 +38,7 @@ type Request struct {
 type Result struct {
 	State            State
 	Reports          map[string]checks.Report
+	ConditionalCases []checks.ConditionalCaseResult
 	Costs            []ModuleCost
 	Diagnostics      []project.Diagnostic
 	PendingChallenge *Challenge
@@ -73,11 +74,19 @@ type StatusReport struct {
 	QueueSummary    QueueCounts
 	Quarantines     []Quarantine
 	BoundaryOptOuts []BoundaryOptOut
+	DeferredCases   []ConditionalCaseStatus
+	DueCases        []ConditionalCaseStatus
 	DriftSinceDrill map[string]int
 	Unapproved      int
 	PhaseCommits    map[string]int
 	Costs           []ModuleCost
 	Diagnostics     []project.Diagnostic
+}
+
+// ConditionalCaseStatus reports activation and any retained testcase evidence.
+type ConditionalCaseStatus struct {
+	project.ConditionalCase
+	Evidence *checks.Case // Nil when execution evidence is unavailable.
 }
 
 type PRBodyReport struct {
