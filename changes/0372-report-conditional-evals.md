@@ -1,5 +1,7 @@
 ---
 module: app
+phase: audit
+run: 20261226T020518-5e5f5323befbc30294382889
 ---
 
 ## Motivation
@@ -12,13 +14,13 @@ reconstruct this obligation without a local run directory.
 
 ## Added
 
-### new:case-reporting
+### APP-185
 coverage and ci MUST distinguish deferred cases, ordinary skips and executed
 passes in plain and schema-1 output, identifying deferred assertions by both
 changes, testcase, requirement and reason. status MUST expose the workflow
 declaration states separately from executed results.
 
-### new:case-ci
+### APP-186
 ci MUST reconstruct active obligations from committed change documents
 without local attempt refs or reports and require each due case to execute
 and pass. It MUST fail on unresolved obligations in a drained queue.
@@ -40,3 +42,17 @@ in a fresh local clone. Cover removal, rename and an ordinary skip. Preserve
 APP-012 held snapshot selection, APP-036 report data and APP-113
 confirmation string by including counts and deferred details in the
 confirmation.
+
+Controller verification passed in the evals phase with 494 passing cases
+and nine expected failures across APP-185 and APP-186. The existing held
+coverage evals passed in a focused run.
+
+Coverage, CI and status omit conditional results or declaration states.
+Fresh CI accepts skipped, missing and renamed due cases, and its failure
+diagnostics lose the conditional change identities. The implementation entry
+points are `packages/app/internal/entry/checks.go` and
+`packages/app/internal/entry/status.go`.
+## Provenance
+
+- evals 2026-12-26T02:18:17.373353863Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=503 failing=9 passing=494
+
