@@ -11,6 +11,7 @@ import (
 
 type Case = model.Case
 type Report = model.Report
+type ConditionalCaseResult = model.ConditionalCaseResult
 type HookRequest = model.HookRequest
 type BoundaryRequest = model.BoundaryRequest
 type ZoneRequest = model.ZoneRequest
@@ -26,6 +27,14 @@ func ParseJUnit(data []byte, specs []contracts.Item) (Report, error) {
 func RequireCoverage(report Report, specs []contracts.Item) error {
 	return engine.RequireCoverage(report, specs)
 }
+
+// RequireConditionalCases checks the declarations for the report's module.
+// Results are returned for each declaration, including when the check fails.
+// A coded error identifies the original requirement in its subject.
+func RequireConditionalCases(report Report, declarations []project.ConditionalCase) ([]ConditionalCaseResult, error) {
+	return engine.RequireConditionalCases(report, declarations)
+}
+
 func RequireFailFirst(report Report, ids, already []string) error {
 	return engine.RequireFailFirst(report, ids, already)
 }

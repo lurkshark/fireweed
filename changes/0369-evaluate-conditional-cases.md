@@ -1,5 +1,7 @@
 ---
 module: checks
+phase: audit
+run: 20261225T234746-be8b90c5ea91d0529deeef39
 ---
 
 ## Motivation
@@ -18,19 +20,19 @@ case. Preserve original JUnit outcomes.
 
 ## Added
 
-### new:case-identity
+### CHK-090
 The conditional check MUST require one exact classname and name match
 referencing the declared ID for each obligation. For missing, renamed,
 ambiguous or wrongly mapped cases it MUST report C10 identifying the
 original requirement, declaring change, prerequisite and testcase.
 
-### new:deferred-result
+### CHK-091
 Before activation the conditional check MUST label only a matching skip as
 deferred, separating it from executed passes and ordinary skips. It MUST
 require another executed referencing case for currently reachable behavior
 and preserve ordinary failure and fail-first rules.
 
-### new:due-result
+### CHK-092
 Once due the check MUST require an executed pass for the declared case even
 when another referencing case passes. It MUST report a skip with C10 or a
 failure with E01, identifying both changes, original ID and testcase.
@@ -47,3 +49,12 @@ Use real JUnit through ParseJUnit. Include an always-passing sibling, a
 renamed case retaining the ID, a duplicate name with distinct classname, a
 false availability guard, an error and a real pass. Prove deferred skips
 never supply CHK-002 coverage or CHK-025 evidence.
+
+`fireweed verify evaluate-conditional-cases` passed the evals phase. The new
+JUnit-based evals produced fail-first evidence for CHK-090, CHK-091 and
+CHK-092. Implementation can replace the stub in
+`packages/checks/internal/engine/conditional_cases.go`.
+## Provenance
+
+- evals 2026-12-25T23:59:59.908199978Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=171 failing=20 passing=151
+
