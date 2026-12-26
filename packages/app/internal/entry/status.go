@@ -1,11 +1,16 @@
 package entry
 
 import (
+	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/lurkshark/fireweed/packages/checks"
+	"github.com/lurkshark/fireweed/packages/contracts"
 	"github.com/lurkshark/fireweed/packages/project"
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
@@ -178,15 +183,17 @@ type metricRow struct {
 }
 
 type statusData struct {
-	Modules         []moduleRow      `json:"modules"`
-	Queue           []statusQueueRow `json:"queue"`
-	QueueSummary    queueSummary     `json:"queue_summary"`
-	Quarantines     []quarantineRow  `json:"quarantines"`
-	BoundaryOptOuts []optOutRow      `json:"boundary_opt_outs"`
-	DriftSinceDrill map[string]int   `json:"drift_since_drill"`
-	Unapproved      int              `json:"unapproved"`
-	PhaseCommits    map[string]int   `json:"phase_commits"`
-	Metrics         []metricRow      `json:"metrics"`
+	Modules         []moduleRow                      `json:"modules"`
+	Queue           []statusQueueRow                 `json:"queue"`
+	QueueSummary    queueSummary                     `json:"queue_summary"`
+	Quarantines     []quarantineRow                  `json:"quarantines"`
+	BoundaryOptOuts []optOutRow                      `json:"boundary_opt_outs"`
+	DeferredCases   []workflow.ConditionalCaseStatus `json:"deferred_cases"`
+	DueCases        []workflow.ConditionalCaseStatus `json:"due_cases"`
+	DriftSinceDrill map[string]int                   `json:"drift_since_drill"`
+	Unapproved      int                              `json:"unapproved"`
+	PhaseCommits    map[string]int                   `json:"phase_commits"`
+	Metrics         []metricRow                      `json:"metrics"`
 }
 
 func counts(values map[string]int) map[string]int {
@@ -213,6 +220,8 @@ func status(root string) response {
 		QueueSummary:    summarizeQueue(report.QueueSummary, true),
 		Quarantines:     make([]quarantineRow, 0, len(report.Quarantines)),
 		BoundaryOptOuts: make([]optOutRow, 0, len(report.BoundaryOptOuts)),
+		DeferredCases:   reportDeferredSkips(root, report),
+		DueCases:        array(report.DueCases),
 		DriftSinceDrill: counts(report.DriftSinceDrill),
 		Unapproved:      report.Unapproved,
 		PhaseCommits:    counts(report.PhaseCommits),
@@ -246,6 +255,8 @@ func status(root string) response {
 		data.BoundaryOptOuts = append(data.BoundaryOptOuts, optOutRow(optOut))
 		fmt.Fprintf(&plain, "Boundary opt-out %s: %s\n", optOut.Module, optOut.Reason)
 	}
+	writeConditionalStatus(&plain, "Deferred", data.DeferredCases)
+	writeConditionalStatus(&plain, "Due", data.DueCases)
 	for _, name := range slices.Sorted(maps.Keys(data.DriftSinceDrill)) {
 		fmt.Fprintf(&plain, "Drift since drill %s: %d\n", name, data.DriftSinceDrill[name])
 	}
@@ -260,4 +271,75 @@ func status(root string) response {
 	result := output(plain.String(), data)
 	result.diagnostics = report.Diagnostics
 	return result
+}
+
+func writeConditionalStatus(plain *strings.Builder, state string, cases []workflow.ConditionalCaseStatus) {
+	for _, testcase := range cases {
+		evidence := "Execution evidence unavailable."
+		if testcase.Evidence != nil {
+			evidence = fmt.Sprintf("Retained testcase result %s.", testcase.Evidence.Result)
+		}
+		fmt.Fprintf(plain, "%s declaration for %s. %s\n", state, conditionalCaseText(testcase.ConditionalCase), evidence)
+	}
+}
+
+// Workflow's execution evidence includes passes and failures. A retained skip
+// is also a reportable result for a deferred declaration.
+func reportDeferredSkips(root string, report workflow.StatusReport) []workflow.ConditionalCaseStatus {
+	cases := array(report.DeferredCases)
+	if !slices.ContainsFunc(cases, func(c workflow.ConditionalCaseStatus) bool { return c.Evidence == nil }) {
+		return cases
+	}
+	changePaths := make(map[string]string)
+	archived, _ := os.ReadDir(filepath.Join(root, "changes", "archive"))
+	for _, file := range archived {
+		if !file.IsDir() {
+			if slug := conditionalChangeSlug(file.Name()); slug != "" {
+				changePaths[slug] = filepath.Join("changes", "archive", file.Name())
+			}
+		}
+	}
+	for _, change := range report.Queue {
+		changePaths[change.Slug] = change.Path
+	}
+	for i, testcase := range cases {
+		if file := changePaths[testcase.Change]; testcase.Evidence == nil && file != "" {
+			cases[i].Evidence = retainedSkip(root, file, testcase.ConditionalCase)
+		}
+	}
+	return cases
+}
+
+func retainedSkip(root, file string, declaration project.ConditionalCase) *checks.Case {
+	body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+	if err != nil {
+		return nil
+	}
+	doc, err := contracts.ParseDocument(string(body))
+	if err != nil {
+		return nil
+	}
+	run, _ := doc.Frontmatter["run"].(string)
+	if !filepath.IsLocal(run) || run == "." || filepath.Base(run) != run {
+		return nil
+	}
+	name := declaration.Module + ".json"
+	if filepath.Base(name) != name {
+		return nil
+	}
+	if strings.EqualFold(declaration.Module, "costs") {
+		name = filepath.Join("reports", name)
+	}
+	for _, phase := range []string{"impl", "evals"} {
+		data, err := os.ReadFile(filepath.Join(root, ".fireweed", "runs", run, phase, name))
+		var report checks.Report
+		if err != nil || json.Unmarshal(data, &report) != nil {
+			continue
+		}
+		results, _ := checks.RequireConditionalCases(report, []project.ConditionalCase{declaration})
+		if results[0].Deferred {
+			return &results[0].Case
+		}
+	}
+	return nil
 }
