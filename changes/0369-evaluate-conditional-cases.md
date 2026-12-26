@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: checks
-phase: evals
+phase: audit
 run: 20261225T234746-be8b90c5ea91d0529deeef39
 ---
 
@@ -55,10 +55,17 @@ never supply CHK-002 coverage or CHK-025 evidence.
 JUnit-based evals produced fail-first evidence for CHK-090, CHK-091 and
 CHK-092. Implementation can replace the stub in
 `packages/checks/internal/engine/conditional_cases.go`.
+
+The CHK-091 audit correction covers a pending testcase that passes as the
+only executed case for its ID. The fixture satisfies ordinary coverage, and
+the focused eval fails against the stub because the conditional check returns
+no C10 error or per-declaration result.
+
 ## Provenance
 
 - evals 2026-12-25T23:59:59.908199978Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=171 failing=20 passing=151
 - audit 2026-12-26T00:00:51.227285743Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- evals 2026-12-26T00:10:38.929264586Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=172 failing=21 passing=151
 
 ## Audit
 

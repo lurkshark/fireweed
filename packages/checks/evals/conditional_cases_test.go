@@ -149,6 +149,18 @@ func Test_CHK_091_OnlyPendingMatchingSkipsAreDeferred(t *testing.T) {
 	requireFailFirstError(t, checks.RequireFailFirst(report, []string{conditionalID}, nil), conditionalID)
 }
 
+func Test_CHK_091_PassingPendingCaseStillRequiresExecutedSibling(t *testing.T) {
+	declaration := conditionalDeclaration()
+	report := conditionalReport(t, conditionalTestcase(declaration.Classname, declaration.Name, ""))
+	if err := checks.RequireCoverage(report, []contracts.Item{{ID: declaration.ID}}); err != nil {
+		t.Fatalf("passing fixture must satisfy ordinary coverage: %v", err)
+	}
+
+	results, err := checks.RequireConditionalCases(report, []project.ConditionalCase{declaration})
+	requireConditionalError(t, err, "C10", declaration)
+	requireConditionalResult(t, results, declaration, report.Cases[0], false)
+}
+
 func Test_CHK_091_DeferredSkipSuppliesNeitherCoverageNorFailFirst(t *testing.T) {
 	declaration := conditionalDeclaration()
 	for _, tc := range []struct{ name, sibling string }{
