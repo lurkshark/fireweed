@@ -59,9 +59,13 @@ Unless AllowUnmerged is true, Next MUST reject a selected change absent from
 both the local and shared base before claiming it or assigning IDs.
 
 ### RUN-013
-For each phase, Next MUST invoke the worker role for evals and impl from the held checkout and the audit role from its restricted input workspace, using approved agent configuration and request Bin and Timeout.
-Worker prompts MUST include full workflow context.
-Audit prompts MUST include the change, projected spec, eval contents and audit playbook without implementation contents.
+For each phase Next MUST invoke the worker in the held checkout for evals
+and impl and the auditor in its restricted input workspace using approved
+configuration and request Bin and Timeout. It MUST select full workflow
+context by default or compact Context for workers when agent.context is
+compact. Audit prompts MUST include change, projected spec and audit
+playbook without implementation content, with eval contents in full mode
+or an eval inventory in compact mode.
 
 ### RUN-014
 After each successful agent invocation, Next MUST run full verification of that attempt at most once and call workflow.Done, continuing until applied. A verification failure reported by Done MUST count as a failed attempt under RUN-021 and RUN-022. Next MUST return the applied state and the ordered phase invocation results.
@@ -98,7 +102,11 @@ retained, leaving later changes unstarted.
 Next MUST limit each phase's verification-attempt sequence to the configured attempts count, defaulting to two when unset. Evals sequences separated by audit findings within one Next invocation MUST share one allowance, excluding usage-limit retries. Audit and impl sequences MUST retain separate allowances.
 
 ### RUN-022
-When phase verification fails and an attempt remains, Next MUST retain the earlier work and retry that phase. The retry prompt MUST include the last verification output. Within one Next invocation and one phase attempt sequence, worker verification-retry prompts MUST retain that sequence's initial full workflow context as their prefix.
+When phase verification fails with an attempt remaining, Next MUST keep the
+work and retry with the latest verification output. Within one Next phase
+attempt sequence each worker retry MUST start with that sequence’s original
+context in the selected mode, even after files change. Compact retries MUST
+preserve prior findings and the applicable failed-case detail.
 
 ### RUN-023
 For exhausted phase verification with the worktree's approved claim and an
@@ -402,6 +410,20 @@ an independent restricted audit invocation before requesting replay. It MUST
 reject reuse of the implementation worker as correction auditor. It MUST
 resume pending replay before invoking implementation and stop on replay
 conflicts with the saved ref and recovery action.
+
+### RUN-092
+Compact audit prompts MUST list permitted eval paths and byte sizes relative
+to the restricted workspace without inlining their bodies. Next MUST reject
+links that could expose implementation through audit inputs before
+invocation in either mode. It MUST preserve RUN-045 through RUN-049
+isolation and import rules.
+
+### RUN-093
+Next MUST report mode and exact prompt bytes per phase attempt including
+retry feedback. Before launching an over-budget prompt it MUST stop with P01
+naming phase, measured bytes, agent.max_prompt_bytes limit and a remedy,
+retaining held work without truncation. Invalid mode or budget MUST yield
+C01 identifying the setting before invocation.
 
 ## Decisions
 

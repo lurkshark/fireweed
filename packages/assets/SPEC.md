@@ -374,6 +374,13 @@ Help MUST list review-challenge and its command page MUST describe reviewer
 and independent auditor configuration, review outcomes, interruption
 recovery and the difference from a passing eval_fix.
 
+### AST-091
+CommandHelp for next and run MUST show how to opt into compact input with
+agent.context, return to the full default, and set agent.max_prompt_bytes.
+It MUST explain retained worker inputs, on-demand inventories, restricted
+auditor access and refusal when required content or feedback exceeds the
+budget.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

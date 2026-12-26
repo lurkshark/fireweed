@@ -733,6 +733,13 @@ re-audit, replay and ordinary verified application without manual Git edits.
 Following an implementation verdict it MUST require correction of the
 implementation with frozen tests intact.
 
+### APP-182
+next and run MUST display the selected mode and measured prompt bytes for
+each phase attempt in plain output and schema-1 outcomes. On a budget
+refusal they MUST report the phase, actual and configured sizes and
+corrective setting in diagnostics, leaving the claim available for
+resumption.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;

@@ -10,18 +10,20 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/lurkshark/fireweed/packages/assets"
 	"github.com/lurkshark/fireweed/packages/contracts"
 	"github.com/lurkshark/fireweed/packages/gitstore"
 	"github.com/lurkshark/fireweed/packages/project"
 	"github.com/lurkshark/fireweed/packages/runner/internal/invoke"
+	"github.com/lurkshark/fireweed/packages/runner/internal/policy"
 	"github.com/lurkshark/fireweed/packages/runner/internal/workspace"
 	"github.com/lurkshark/fireweed/packages/runner/model"
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-func audit(ctx context.Context, state workflow.State, request model.AgentRequest, feedback string, repair *contracts.MissingAuditExplanationError) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
+func audit(ctx context.Context, state workflow.State, request model.AgentRequest, promptPolicy policy.Prompt, feedback string, repair *contracts.MissingAuditExplanationError) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
 	source, changePath := state.Snapshot.Root, state.Change.Path
 	base, err := gitstore.ReadAt(source, state.PhaseBase, changePath)
 	if err != nil {
@@ -58,9 +60,9 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	if target.Name == "" {
 		return agent, false, nil, fmt.Errorf("audit module %q is missing", state.Change.Module)
 	}
-	change, err := workspace.Read(source, changePath)
-	if err != nil || !change.Mode.IsRegular() {
-		return agent, false, nil, fmt.Errorf("read regular audit change %s: %w", changePath, errors.Join(err, fs.ErrInvalid))
+	change, err := readAuditInput(source, changePath)
+	if err != nil {
+		return agent, false, nil, err
 	}
 	heldChange := change
 	var review string
@@ -93,7 +95,18 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	if err := writeAuditScope(&prompt, state, approved); err != nil {
 		return agent, false, nil, err
 	}
+	moduleDir, err := auditSourceInfo(source, target.Dir)
+	if err != nil {
+		return agent, false, nil, err
+	}
+	if !moduleDir.IsDir() {
+		return agent, false, nil, fmt.Errorf("audit module path %q must be a directory", target.Dir)
+	}
+	compact := promptPolicy.Mode == "compact"
 	prompt.WriteString("\n# Evals\n")
+	if compact {
+		prompt.WriteString("Open these files in the audit workspace to inspect their contents.\n\n")
+	}
 	err = filepath.WalkDir(workspace.Path(source, target.Dir), func(full string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -112,12 +125,16 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 		if workspace.Zone(state.Snapshot, target, name) != "evals" {
 			return nil
 		}
-		file, err := workspace.Read(source, name)
+		file, err := readAuditInput(source, name)
 		if err != nil {
 			return err
 		}
 		inputs[name] = file
-		fmt.Fprintf(&prompt, "\n## %s\n%s\n", name, file.Data)
+		if compact {
+			fmt.Fprintf(&prompt, "- %s (%d bytes)\n", name, len(file.Data))
+		} else {
+			fmt.Fprintf(&prompt, "\n## %s\n%s\n", name, file.Data)
+		}
 		return nil
 	})
 	if err != nil {
@@ -141,9 +158,11 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 		writeAuditRepair(&prompt, repair.Findings)
 	}
 	request.Prompt = prompt.String()
-	agent, invocationErr = invoke.Attempt(ctx, request)
-	stepErr = importAudit(root, source, changePath, inputs, heldChange, review, repair)
-	return agent, true, invocationErr, stepErr
+	agent, invoked, invocationErr, stepErr = invokePhase(ctx, request, promptPolicy)
+	if invoked {
+		stepErr = importAudit(root, source, changePath, inputs, heldChange, review, repair)
+	}
+	return agent, invoked, invocationErr, stepErr
 }
 
 func checkCorrectionAuditor(state workflow.State, scope any) error {
@@ -207,11 +226,43 @@ func writeAuditRepair(prompt *strings.Builder, identities []contracts.AuditFindi
 }
 
 func auditPlaybook(root string) (string, error) {
-	data, err := os.ReadFile(workspace.Path(root, ".fireweed/playbooks/audit.md"))
-	if os.IsNotExist(err) {
+	file, err := readAuditInput(root, ".fireweed/playbooks/audit.md")
+	if errors.Is(err, fs.ErrNotExist) {
 		return assets.Playbook("audit")
 	}
-	return string(data), err
+	return file.Data, err
+}
+
+// Check every path component because Lstat protects only the final component.
+func auditSourceInfo(root, name string) (fs.FileInfo, error) {
+	var info fs.FileInfo
+	for _, component := range strings.Split(name, "/") {
+		root = filepath.Join(root, component)
+		var err error
+		info, err = os.Lstat(root)
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 {
+			return nil, fmt.Errorf("audit input %q uses a symbolic link at %q", name, root)
+		}
+	}
+	return info, nil
+}
+
+func readAuditInput(root, name string) (workspace.File, error) {
+	info, err := auditSourceInfo(root, name)
+	if err != nil {
+		return workspace.File{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return workspace.File{}, fmt.Errorf("audit input %q must be a regular file", name)
+	}
+	if stat, ok := info.Sys().(*syscall.Stat_t); ok && stat.Nlink > 1 {
+		return workspace.File{}, fmt.Errorf("audit input %q has hard links", name)
+	}
+	data, err := os.ReadFile(workspace.Path(root, name))
+	return workspace.File{Data: string(data), Mode: info.Mode()}, err
 }
 
 type auditRepairRejection struct{ cause error }
@@ -274,7 +325,7 @@ func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.
 	if err != nil {
 		return reject(err)
 	}
-	current, err := workspace.Read(heldRoot, changePath)
+	current, err := readAuditInput(heldRoot, changePath)
 	if err != nil {
 		return err
 	}

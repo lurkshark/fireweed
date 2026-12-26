@@ -48,7 +48,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			result.Queue.Pending, result.Queue.Available = pending, true
 		}
 	}()
-	state, usage, empty, err := acquire(ctx, request)
+	state, execution, empty, err := acquire(ctx, request)
 	result.State, result.Empty = state, empty
 	if err != nil || empty {
 		return result, err
@@ -92,7 +92,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 		var repair *contracts.MissingAuditExplanationError
 		if role == "worker" {
 			var err error
-			prompt, err = workflow.Context(state.Snapshot.Root, state.Change.Path, true)
+			prompt, err = workflow.Context(state.Snapshot.Root, state.Change.Path, execution.prompt.Mode == "full")
 			if err != nil {
 				return result, err
 			}
@@ -112,11 +112,23 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			var invocationErr, stepErr error
 			var invoked bool
 			if role == "audit" {
-				agent, invoked, invocationErr, stepErr = audit(ctx, state, agentRequest, feedback, repair)
+				agent, invoked, invocationErr, stepErr = audit(ctx, state, agentRequest, execution.prompt, feedback, repair)
 			} else {
 				agentRequest.Prompt = prompt + feedback
-				agent, invocationErr = invoke.Attempt(ctx, agentRequest)
-				invoked = true
+				agent, invoked, invocationErr, stepErr = invokePhase(ctx, agentRequest, execution.prompt)
+			}
+			if !invoked {
+				profile, _ := project.ResolveAgentProfile(config, role, "")
+				agent.Alias, agent.Transport, agent.Kind = profile.Alias, profile.Transport, model.OutcomeStepFailure
+			} else {
+				result.Steps = append(result.Steps, model.StepResult{Phase: state.Phase, Role: role, Agent: agent.AgentResult})
+			}
+			result.Outcomes = append(result.Outcomes, phaseOutcome(state, attempt, agent, execution.prompt.Mode))
+			outcome := &result.Outcomes[len(result.Outcomes)-1]
+			if !invoked {
+				return result, stepErr
+			}
+			if role == "worker" {
 				var recovered bool
 				recovered, stepErr = recoverHead(state)
 				if recovered {
@@ -127,12 +139,6 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 					result.State.Head = state.PhaseBase
 				}
 			}
-			if !invoked {
-				return result, stepErr
-			}
-			result.Steps = append(result.Steps, model.StepResult{Phase: state.Phase, Role: role, Agent: agent.AgentResult})
-			result.Outcomes = append(result.Outcomes, phaseOutcome(state, attempt, agent))
-			outcome := &result.Outcomes[len(result.Outcomes)-1]
 			_, rejectedRepair := stepErr.(auditRepairRejection)
 			if stepErr != nil && (!rejectedRepair || invocationErr != nil) {
 				return result, policy.WithSecondary(stepErr, invocationErr)
@@ -147,7 +153,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				if !agent.UsageLimit || errors.Is(invocationErr, context.DeadlineExceeded) || errors.Is(invocationErr, context.Canceled) {
 					return result, fmt.Errorf("%s: %w", state.Phase, invocationErr)
 				}
-				if err := budget.Wait(ctx, usage); err != nil {
+				if err := budget.Wait(ctx, execution.usage); err != nil {
 					return result, err
 				}
 				outcome.Action = model.ActionWait
@@ -253,6 +259,15 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 	return result, nil
 }
 
+func invokePhase(ctx context.Context, request model.AgentRequest, promptPolicy policy.Prompt) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
+	if err := promptPolicy.CheckSize(request.Phase, len(request.Prompt)); err != nil {
+		agent.PromptBytes = len(request.Prompt)
+		return agent, false, nil, err
+	}
+	agent, invocationErr = invoke.Attempt(ctx, request)
+	return agent, true, invocationErr, nil
+}
+
 func blockStep(result *model.NextResult, outcome *model.PhaseOutcome, warnings []project.Diagnostic, reason string) (string, error) {
 	state := result.State
 	block, err := workflow.Block(workflow.BlockRequest{
@@ -271,15 +286,29 @@ func blockStep(result *model.NextResult, outcome *model.PhaseOutcome, warnings [
 	return block.AttemptRef, err
 }
 
-func acquire(ctx context.Context, request model.NextRequest) (workflow.State, policy.Usage, bool, error) {
+type executionPolicy struct {
+	usage  policy.Usage
+	prompt policy.Prompt
+}
+
+func readExecutionPolicy(config map[string]any) (executionPolicy, error) {
+	usage, err := policy.UsagePolicy(config)
+	if err != nil {
+		return executionPolicy{}, err
+	}
+	prompt, err := policy.PromptPolicy(config)
+	return executionPolicy{usage: usage, prompt: prompt}, err
+}
+
+func acquire(ctx context.Context, request model.NextRequest) (workflow.State, executionPolicy, bool, error) {
 	var state workflow.State
-	var usage policy.Usage
+	var execution executionPolicy
 	if ctx.Err() != nil {
-		return state, usage, false, context.Cause(ctx)
+		return state, execution, false, context.Cause(ctx)
 	}
 	approved, held, err := workflow.Approved(request.Root)
 	if err != nil {
-		return state, usage, false, err
+		return state, execution, false, err
 	}
 	if held {
 		state, err = workflow.Current(approved.Snapshot.Root, approved.Path)
@@ -289,66 +318,66 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, po
 		if code, _, _ := contracts.ErrorCode(err); code == "P06" {
 			pending, pendingErr := workflow.PendingReplay(approved.Snapshot.Root, approved.Path)
 			if pendingErr != nil {
-				return state, usage, false, pendingErr
+				return state, execution, false, pendingErr
 			}
 			if pending != nil {
-				usage, err = policy.UsagePolicy(approved.Snapshot.Config)
+				execution, err = readExecutionPolicy(approved.Snapshot.Config)
 				if err != nil {
-					return state, usage, false, err
+					return state, execution, false, err
 				}
 				replayed, err := resumeReplay(ctx, approved.Snapshot.Root, approved.Path, *pending)
 				if replayed.Run != "" {
 					state = replayed
 				}
-				return state, usage, false, err
+				return state, execution, false, err
 			}
 		}
 		if err == nil {
-			usage, err = policy.UsagePolicy(state.Snapshot.Config)
+			execution, err = readExecutionPolicy(state.Snapshot.Config)
 		}
-		return state, usage, false, err
+		return state, execution, false, err
 	}
 
 	eligible, err := workflow.Eligible(request.Root)
 	if err != nil || len(eligible) == 0 {
-		return state, usage, err == nil, err
+		return state, execution, err == nil, err
 	}
 	change := eligible[0]
 	state.Change = change
 	snapshot, err := project.Load(request.Root)
 	if err != nil {
-		return state, usage, false, err
+		return state, execution, false, err
 	}
-	usage, err = policy.UsagePolicy(snapshot.Config)
+	execution, err = readExecutionPolicy(snapshot.Config)
 	if err != nil {
-		return state, usage, false, err
+		return state, execution, false, err
 	}
 	if !request.AllowUnmerged {
 		if err := requireApproval(ctx, snapshot, change.Path); err != nil {
-			return state, usage, false, err
+			return state, execution, false, err
 		}
 	}
 	if ctx.Err() != nil {
-		return state, usage, false, context.Cause(ctx)
+		return state, execution, false, context.Cause(ctx)
 	}
 	if _, awaitingReplay := change.Document.Frontmatter["pending_replay"]; awaitingReplay {
 		pending, err := workflow.PendingReplay(snapshot.Root, change.Path)
 		if err != nil {
-			return state, usage, false, err
+			return state, execution, false, err
 		}
 		if pending != nil {
 			state, err = resumeReplay(ctx, snapshot.Root, change.Path, *pending)
 			if state.Change.Path == "" {
 				state.Change = change
 			}
-			return state, usage, false, err
+			return state, execution, false, err
 		}
 	}
 	state, err = workflow.Start(snapshot.Root, change.Path)
 	if state.Change.Path == "" {
 		state.Change = change
 	}
-	return state, usage, false, err
+	return state, execution, false, err
 }
 
 func resumeReplay(ctx context.Context, root, change string, pending workflow.Challenge) (workflow.State, error) {

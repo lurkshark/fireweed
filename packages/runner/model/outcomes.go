@@ -43,6 +43,7 @@ type PhaseOutcome struct {
 	ClaimOID    string // Empty once the claim is released.
 	Action      OutcomeAction
 	Transport   project.PromptTransport
+	ContextMode string // Selected automatic context mode, full or compact.
 	PromptBytes int
 	ExitCode    *int   // Nil when the process has no numeric exit status.
 	LogPath     string // Repository-relative path of an existing invocation log.

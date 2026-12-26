@@ -8,6 +8,39 @@ Common options
   --json      Return output in the schema-1 JSON envelope.
 `
 
+const automaticContextHelp = `
+Automatic context
+To opt into compact prompts, set agent.context to compact in the approved
+fireweed.yaml. Merge these settings into the existing agent section.
+
+  agent:
+    context: compact
+    max_prompt_bytes: 131072
+
+Full mode is the default. To return to it, set agent.context to full or omit
+the setting. Full mode includes the contents of relevant files in the prompt.
+
+Compact worker prompts include the change, the projected spec, the public
+interface, SYSTEM.md, and the phase playbook. Workers use an inventory of
+paths and byte sizes to open other relevant files on demand in their checkout.
+
+The audit prompt includes the change, projected spec, and audit playbook.
+The restricted audit workspace contains only the change, projected spec, and
+target module's eval files, plus its own Git metadata. Full mode inlines the
+eval contents. Compact mode lists eval paths and byte sizes for the auditor
+to open on demand in that workspace.
+
+Context mode controls prompt content independently of how each alias receives
+its prompt via agent.stdin, {prompt}, or {prompt_file}. For manual inspection,
+use fireweed context <change> and add --full to include file contents.
+
+Set the optional agent.max_prompt_bytes to a positive integer to limit each
+worker or auditor prompt in bytes in either mode. If the complete prompt with
+required content and any retry feedback exceeds the limit, Fireweed stops
+before launching the agent and preserves the held work. Increase or remove
+the limit in the approved configuration and retry.
+`
+
 func CommandHelp(name string) (string, error) {
 	page, ok := commandPages[name]
 	if !ok {
@@ -548,7 +581,7 @@ Option
 
 Example
   fireweed next
-
+` + automaticContextHelp + `
 See fireweed help run to process multiple changes and fireweed help status
 to see why changes are waiting.
 `,
@@ -570,7 +603,7 @@ Options
 
 Example
   fireweed run --max 3 --for 1h
-
+` + automaticContextHelp + `
 See fireweed help next for single-change execution.
 `,
 	"release": `Drop a change claim held by this worktree. Requires a Git project. Working

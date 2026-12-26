@@ -1,8 +1,11 @@
 ---
+audit_rounds: 1
 bases:
     RUN-013: d3f1d4b1
     RUN-022: 9018a1b8
 module: runner
+phase: applied
+run: 20261225T191950-f5dd81b786b8046f9317d00b
 ---
 
 ## Motivation
@@ -21,14 +24,14 @@ count, including pre-launch refusals.
 
 ## Added
 
-### new:restricted-inventory
+### RUN-092
 Compact audit prompts MUST list permitted eval paths and byte sizes relative
 to the restricted workspace without inlining their bodies. Next MUST reject
 links that could expose implementation through audit inputs before
 invocation in either mode. It MUST preserve RUN-045 through RUN-049
 isolation and import rules.
 
-### new:prompt-sizing
+### RUN-093
 Next MUST report mode and exact prompt bytes per phase attempt including
 retry feedback. Before launching an over-budget prompt it MUST stop with P01
 naming phase, measured bytes, agent.max_prompt_bytes limit and a remedy,
@@ -65,3 +68,25 @@ prompts retain the bytes. Assert change, assigned IDs, projected
 obligations, interface, SYSTEM and chosen playbook remain for workers.
 Exercise restricted on-demand eval access, an escaping symlink, a changed
 file on retry, exact-budget success and mandatory material over budget.
+
+The runner evals capture the exact prompts sent to fixture agents. The
+focused run failed on the missing behavior for RUN-013, RUN-022, RUN-092 and
+RUN-093. `PhaseOutcome.ContextMode` is declared in the retained interface.
+The controller's full evals verification accepted the fail-first evidence
+for all four IDs, with 22 expected failures and 290 passing cases.
+
+The implementation-writable files are `packages/runner/internal/next/next.go`
+for worker context and retry prompts, `packages/runner/internal/next/audit.go`
+for restricted inputs, `packages/runner/internal/next/outcomes.go` for outcome
+metadata, and `packages/runner/internal/policy/policy.go` for prompt policy.
+## Provenance
+
+- evals 2026-12-25T19:35:06.604617814Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=312 failing=22 passing=290
+- audit 2026-12-25T19:36:03.847127901Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- evals 2026-12-25T19:47:17.13295778Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=312 failing=22 passing=290
+- audit 2026-12-25T19:47:32.993433597Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-25T20:08:13.065952685Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=787 failing=0 passing=787
+
+## Audit
+
+No findings; checked RUN-013, RUN-022, RUN-092, RUN-093
