@@ -305,6 +305,23 @@ payload contents. An inline argument-size failure MUST be a warning when
 only the synthetic input is oversized. Invalid selected transport settings
 MUST fail the affected probe before launching its command.
 
+### CHK-090
+The conditional check MUST require one exact classname and name match
+referencing the declared ID for each obligation. For missing, renamed,
+ambiguous or wrongly mapped cases it MUST report C10 identifying the
+original requirement, declaring change, prerequisite and testcase.
+
+### CHK-091
+Before activation the conditional check MUST label only a matching skip as
+deferred, separating it from executed passes and ordinary skips. It MUST
+require another executed referencing case for currently reachable behavior
+and preserve ordinary failure and fail-first rules.
+
+### CHK-092
+Once due the check MUST require an executed pass for the declared case even
+when another referencing case passes. It MUST report a skip with C10 or a
+failure with E01, identifying both changes, original ID and testcase.
+
 ## Decisions
 
 [0071-doctor-probes] Doctor requests the literal reply FIREWEED_DOCTOR_OK; limit_patterns match
