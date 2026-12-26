@@ -93,6 +93,28 @@ type statusQueueRow struct {
 	SavedAttempts  *[]savedAttemptRow `json:"saved_attempts,omitempty"`
 	RecoverCommand string             `json:"recover_command,omitempty"`
 	RecoveryReason string             `json:"recovery_reason,omitempty"`
+
+	PendingChallenge *pendingChallengeRow `json:"pending_challenge,omitempty"`
+	PendingReplay    *pendingChallengeRow `json:"pending_replay,omitempty"`
+}
+
+type pendingChallengeRow struct {
+	ID         string `json:"id"`
+	Path       string `json:"path"`
+	AttemptRef string `json:"attempt_ref"`
+	Command    string `json:"command"`
+}
+
+func reportPendingChallenge(plain *strings.Builder, pending *workflow.Challenge, label, command string) *pendingChallengeRow {
+	if pending == nil {
+		return nil
+	}
+	fmt.Fprintf(plain, "  %s", label)
+	if pending.AttemptRef != "" {
+		fmt.Fprintf(plain, " (%s)", pending.AttemptRef)
+	}
+	fmt.Fprintf(plain, ". Run %s.\n", command)
+	return &pendingChallengeRow{pending.ID, pending.Path, pending.AttemptRef, command}
 }
 
 type savedAttemptRow struct {
@@ -118,6 +140,9 @@ func (row *statusQueueRow) reportRecovery(plain *strings.Builder, saved []workfl
 		fmt.Fprintln(plain)
 	}
 	row.SavedAttempts = &attempts
+	if row.PendingChallenge != nil || row.PendingReplay != nil {
+		return
+	}
 	switch {
 	case latestCompatible > 0:
 		row.RecoverCommand = fmt.Sprintf(`fireweed recover %s --attempt %d --reason "Address the recorded block"`,
@@ -202,6 +227,9 @@ func status(root string) response {
 			WaitingRule: entry.WaitingRule,
 		}
 		fmt.Fprintf(&plain, "%s waiting_on=%q waiting_rule=%q\n", row.text(), row.WaitingOn, row.WaitingRule)
+		row.PendingChallenge = reportPendingChallenge(&plain, entry.PendingChallenge, "Pending challenge review",
+			"fireweed review-challenge "+changeArgument(row.Slug, row.Path))
+		row.PendingReplay = reportPendingChallenge(&plain, entry.PendingReplay, "Pending replay", "fireweed next")
 		if row.Blocked != "" {
 			row.reportRecovery(&plain, entry.SavedAttempts)
 		}

@@ -3,6 +3,7 @@ package runner
 import (
 	"context"
 
+	"github.com/lurkshark/fireweed/packages/runner/internal/challenge"
 	"github.com/lurkshark/fireweed/packages/runner/internal/drill"
 	"github.com/lurkshark/fireweed/packages/runner/internal/invoke"
 	"github.com/lurkshark/fireweed/packages/runner/internal/next"
@@ -24,6 +25,8 @@ type QueueSummary = model.QueueSummary
 type RunStop = model.RunStop
 type DrillRequest = model.DrillRequest
 type DrillResult = model.DrillResult
+type ReviewChallengeRequest = model.ReviewChallengeRequest
+type ReviewChallengeResult = model.ReviewChallengeResult
 
 const (
 	OutcomeLaunchFailure       = model.OutcomeLaunchFailure
@@ -67,6 +70,10 @@ func Run(ctx context.Context, request RunRequest) (RunResult, error) {
 
 func Drill(ctx context.Context, request DrillRequest) (DrillResult, error) {
 	return drill.Run(ctx, request)
+}
+
+func ReviewChallenge(ctx context.Context, request ReviewChallengeRequest) (ReviewChallengeResult, error) {
+	return challenge.Review(ctx, request)
 }
 
 func IsUsageStop(err error) bool {

@@ -382,6 +382,27 @@ blockers, held failure and time or usage stops. Reporting MUST preserve the
 original cause, claim and applied results when queue inspection fails,
 marking counts unavailable.
 
+### RUN-089
+ReviewChallenge MUST select only the approved challenge.reviewer alias from
+agent.commands and refuse a missing reviewer or the implementation worker’s
+alias or identical command with C01 before launch. It MUST use a fresh
+review workspace containing the disputed evidence, change, projected spec
+and relevant test, isolated from the held checkout and its Git history.
+
+### RUN-090
+ReviewChallenge MUST accept only a successful bounded reviewer response for
+the pending attempt and ID with a nonempty rationale and one verdict of
+implementation, eval or spec. It MUST submit that decision to workflow
+without importing reviewer file edits. A failed, interrupted or invalid
+response MUST leave the unresolved block and evidence retryable.
+
+### RUN-091
+Next MUST tell a correction worker the reviewed scope and rationale and use
+an independent restricted audit invocation before requesting replay. It MUST
+reject reuse of the implementation worker as correction auditor. It MUST
+resume pending replay before invoking implementation and stop on replay
+conflicts with the saved ref and recovery action.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are
@@ -389,3 +410,7 @@ case-insensitive literal substrings, using the final 20 lines of stdout followed
 by stderr with terminal newline separators trimmed.
 
 - agent-invocation-logs: Agent logs append length-labeled stdout and stderr records after each invocation, preserving both streams' bytes even without final newlines. A log write error is returned alongside any agent error while the captured result remains available.
+
+- review-frozen-eval-challenges: [challenge-review-response] The reviewer writes a single JSON object to
+stdout with string fields `attempt_oid`, `id`, `disposition` and
+`rationale`. Its stderr is available for diagnostics.

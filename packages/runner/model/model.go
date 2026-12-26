@@ -91,3 +91,16 @@ type DrillResult struct {
 	Dependents map[string]checks.Report
 	Steps      []AgentResult
 }
+
+type ReviewChallengeRequest struct {
+	Root   string
+	Change string
+	Bin    string
+}
+
+type ReviewChallengeResult struct {
+	Disposition string
+	Rationale   string
+	State       workflow.State
+	AttemptRef  string
+}

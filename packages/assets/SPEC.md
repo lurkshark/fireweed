@@ -362,6 +362,18 @@ Help MUST list recover and CommandHelp for recover MUST document `recover
 after interruption and correction through normal verification. Start help
 MUST distinguish ordinary --from-attempt from explicit blocked recovery.
 
+### AST-089
+The impl playbook MUST show a fireweed-challenge JSON fence in Notes with
+ID, eval path, assertion, expected, observed and reproduction fields and
+forbid editing frozen tests or issuing a verdict. Evals and audit playbooks
+MUST explain scoped correction, original fail-first and independent
+re-audit.
+
+### AST-090
+Help MUST list review-challenge and its command page MUST describe reviewer
+and independent auditor configuration, review outcomes, interruption
+recovery and the difference from a passing eval_fix.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

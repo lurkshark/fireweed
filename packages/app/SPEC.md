@@ -714,6 +714,25 @@ identify invocation-only applied counts and distinguish a batch limit from
 completion, preserving existing schema-1 fields and reporting unavailable
 counts explicitly.
 
+### APP-179
+`review-challenge <change>` MUST call runner.ReviewChallenge with the
+discovered root and invoking binary, accepting no caller-supplied verdict.
+It MUST report change, attempt, disposition, rationale and next action in
+plain output or schema-1 data, returning 0 for a resolved review, 1 for a
+block or failure and 2 for usage, lookup or configuration errors.
+
+### APP-180
+status MUST identify pending challenge reviews and pending replay separately
+from ordinary recovery in text and JSON, including the supported next
+command. Failed review commands MUST preserve cause codes, saved reference
+when available and null JSON data.
+
+### APP-181
+Following an eval verdict, next MUST complete scoped correction, independent
+re-audit, replay and ordinary verified application without manual Git edits.
+Following an implementation verdict it MUST require correction of the
+implementation with frozen tests intact.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;

@@ -2,7 +2,9 @@ package entry
 
 import (
 	"fmt"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
@@ -18,6 +20,8 @@ func (c command) workflowCommand(root string) response {
 	switch c.name {
 	case "status":
 		return status(root)
+	case "review-challenge":
+		return reviewChallenge(root, selector)
 	case "verify", "done":
 		return c.verifyCommand(root, selector)
 	case "pr-body":
@@ -147,6 +151,56 @@ func recoverChange(root, selector string, attempt int, reason string) response {
 		}
 	}
 	return result
+}
+
+func reviewChallenge(root, selector string) response {
+	var review runner.ReviewChallengeResult
+	_, err := project.Load(root)
+	if cause(err, "") == "C01" {
+		// Saved evidence can still be identified from the committed change.
+		evidence, _ := workflow.SavedChallenge(root, selector)
+		review.AttemptRef = evidence.AttemptRef
+	} else {
+		review, err = runner.ReviewChallenge(background(), runner.ReviewChallengeRequest{
+			Root: root, Change: selector, Bin: invokingBin(),
+		})
+	}
+	attempt, _ := strconv.Atoi(path.Base(review.AttemptRef))
+	change := review.State.Change
+	if err != nil {
+		status := 1
+		action := "Use fireweed status to check the pending review and correct the reported issue."
+		switch cause(err, "") {
+		case "C01", "C02":
+			status = 2
+			action = "Correct the project configuration and retry the review."
+		case "U02":
+			status = 2
+			action = "Use fireweed status to check the change selector."
+		}
+		if review.Disposition == "spec" {
+			action = fmt.Sprintf("Review of %s attempt %d returned spec. Rationale: %s\nUse the change's Questions section to resolve the conflict.",
+				change.Slug, attempt, review.Rationale)
+		}
+		if review.AttemptRef != "" {
+			action += " Saved attempt: " + review.AttemptRef + "."
+		}
+		return failed(status, err, "P01", action)
+	}
+
+	next := "Run fireweed next to continue the scoped eval correction."
+	if review.Disposition == "implementation" {
+		next = "Correct the restored implementation, then run fireweed verify " + changeArgument(change.Slug, change.Path) + "."
+	}
+	data := struct {
+		Change      string `json:"change"`
+		Attempt     int    `json:"attempt"`
+		Disposition string `json:"disposition"`
+		Rationale   string `json:"rationale"`
+		NextAction  string `json:"next_action"`
+	}{change.Slug, attempt, review.Disposition, review.Rationale, next}
+	return output(fmt.Sprintf("Review of %s attempt %d returned %s.\nRationale: %s\n%s\n",
+		data.Change, data.Attempt, data.Disposition, data.Rationale, data.NextAction), data)
 }
 
 // Use the path when a slug could be parsed as an option or help request.

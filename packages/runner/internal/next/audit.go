@@ -22,6 +22,22 @@ import (
 )
 
 func audit(ctx context.Context, state workflow.State, request model.AgentRequest, feedback string, repair *contracts.MissingAuditExplanationError) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
+	source, changePath := state.Snapshot.Root, state.Change.Path
+	base, err := gitstore.ReadAt(source, state.PhaseBase, changePath)
+	if err != nil {
+		return agent, false, nil, err
+	}
+	approved, err := contracts.ParseDocument(string(base))
+	if err != nil {
+		return agent, false, nil, err
+	}
+	scope, correcting := approved.Frontmatter["eval_correction"]
+	if correcting {
+		if err := checkCorrectionAuditor(state, scope); err != nil {
+			return agent, false, nil, err
+		}
+	}
+
 	root, err := os.MkdirTemp("", "fireweed-audit-*")
 	if err != nil {
 		return agent, false, nil, err
@@ -42,11 +58,23 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	if target.Name == "" {
 		return agent, false, nil, fmt.Errorf("audit module %q is missing", state.Change.Module)
 	}
-	source := state.Snapshot.Root
-	changePath := state.Change.Path
 	change, err := workspace.Read(source, changePath)
 	if err != nil || !change.Mode.IsRegular() {
 		return agent, false, nil, fmt.Errorf("read regular audit change %s: %w", changePath, errors.Join(err, fs.ErrInvalid))
+	}
+	heldChange := change
+	var review string
+	if correcting {
+		doc, err := contracts.ParseDocument(change.Data)
+		if err != nil {
+			return agent, false, nil, err
+		}
+		review, _ = contracts.Section(doc.Body, "Challenge review")
+		if review != "" {
+			// The review rationale can quote evidence reserved for the reviewer.
+			frontmatter := change.Data[:len(change.Data)-len(doc.Body)]
+			change.Data = frontmatter + contracts.ReplaceSection(doc.Body, "Challenge review", "\nReview rationale is reserved for the correction worker.\n\n")
+		}
 	}
 	spec, err := contracts.RenderDocument(target.Document)
 	if err != nil {
@@ -62,7 +90,7 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	var prompt strings.Builder
 	fmt.Fprintf(&prompt, "# Change (%s)\n%s\n\n# Projected spec (%s)\n%s\n\n# Playbook\n%s\n",
 		changePath, change.Data, specPath, spec, book)
-	if err := writeAuditScope(&prompt, state); err != nil {
+	if err := writeAuditScope(&prompt, state, approved); err != nil {
 		return agent, false, nil, err
 	}
 	prompt.WriteString("\n# Evals\n")
@@ -114,11 +142,29 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	}
 	request.Prompt = prompt.String()
 	agent, invocationErr = invoke.Attempt(ctx, request)
-	stepErr = importAudit(root, source, changePath, inputs, repair)
+	stepErr = importAudit(root, source, changePath, inputs, heldChange, review, repair)
 	return agent, true, invocationErr, stepErr
 }
 
-func writeAuditScope(prompt *strings.Builder, state workflow.State) error {
+func checkCorrectionAuditor(state workflow.State, scope any) error {
+	config := state.Snapshot.Config
+	profile, err := project.ResolveAgentProfile(config, "audit", "")
+	if err == nil {
+		enabled, configured := invoke.Mapping(config["audit"])["enabled"].(bool)
+		if profile.UsesWorkerDefault || configured && !enabled {
+			err = errors.New("eval correction requires enabled audit with a separate configured auditor")
+		} else {
+			worker, _ := invoke.Mapping(scope)["worker"].(string)
+			err = invoke.RequireIndependent(config, profile, worker)
+		}
+	}
+	if err != nil {
+		return contracts.CodedError{Code: "P09", Subject: state.Change.Path, Cause: err}
+	}
+	return nil
+}
+
+func writeAuditScope(prompt *strings.Builder, state workflow.State, approved contracts.Document) error {
 	root, change := state.Snapshot.Root, state.Change.Path
 	required, open, err := workflow.AuditScope(root, change)
 	if err != nil {
@@ -136,14 +182,6 @@ func writeAuditScope(prompt *strings.Builder, state workflow.State) error {
 
 	// The phase base keeps the previous round's findings even after a retry
 	// imports a replacement verdict into the working copy.
-	base, err := gitstore.ReadAt(root, state.PhaseBase, change)
-	if err != nil {
-		return err
-	}
-	approved, err := contracts.ParseDocument(string(base))
-	if err != nil {
-		return err
-	}
 	if rounds, _ := approved.Frontmatter["audit_rounds"].(int); rounds > 0 {
 		findings, _ := contracts.Section(approved.Body, "Audit")
 		fmt.Fprintf(prompt, "\n## Previous retained findings\n%s\n", strings.TrimSpace(findings))
@@ -181,7 +219,7 @@ type auditRepairRejection struct{ cause error }
 func (e auditRepairRejection) Error() string { return e.cause.Error() }
 func (e auditRepairRejection) Unwrap() error { return e.cause }
 
-func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.File, repair *contracts.MissingAuditExplanationError) error {
+func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.File, heldChange workspace.File, review string, repair *contracts.MissingAuditExplanationError) error {
 	reject := func(err error) error {
 		return contracts.CodedError{Code: "P09", Subject: changePath, Cause: fmt.Errorf("invalid audit workspace submission: %w", err)}
 	}
@@ -240,7 +278,7 @@ func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.
 	if err != nil {
 		return err
 	}
-	if current != original {
+	if current != heldChange {
 		return reject(fmt.Errorf("held change was modified during audit"))
 	}
 	if repair != nil {
@@ -251,6 +289,9 @@ func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.
 	}
 	if unchanged {
 		return nil
+	}
+	if review != "" {
+		body = contracts.ReplaceSection(body, "Challenge review", review)
 	}
 	return workspace.Write(heldRoot, changePath, []byte(frontmatter+body), original.Mode.Perm())
 }
