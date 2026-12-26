@@ -1,5 +1,7 @@
 ---
 module: assets
+phase: audit
+run: 20261226T012411-5c50ab2a34be5ac9c18cac80
 ---
 
 ## Motivation
@@ -12,7 +14,7 @@ Authors need a declaration example that keeps ordinary coverage enforced.
 
 ## Added
 
-### new:conditional-guidance
+### AST-093
 The author-change and evals playbooks MUST show a conditional_cases
 declaration identifying a single JUnit case, ID, prerequisite slug and
 reason. They MUST explain separate coverage and fail-first for reachable
@@ -30,3 +32,15 @@ Use the scene-book and reading-glossary example. Show the exact id,
 classname, name, requires and reason keys accepted by
 declare-conditional-cases. Explain that a command availability guard cannot
 keep skipping after activation.
+
+`fireweed verify guide-conditional-evals` passed the evals phase with genuine
+fail-first results for both AST-093 playbook cases. The report also contains
+unrelated TypeScript recipe failures. The local Node runtime returned `EPERM`
+for `spawnSync` even when asked to run `/usr/bin/true`.
+
+The implementation step can update both playbooks in
+`packages/assets/internal/content/content.go`.
+## Provenance
+
+- evals 2026-12-26T01:28:41.220528667Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=194 failing=3 passing=191
+
