@@ -2,6 +2,8 @@
 bases:
     FLOW-025: 8dae6e42
 module: workflow
+phase: audit
+run: 20261226T004437-1ec562bd369d41ab5e72a2bb
 ---
 
 ## Motivation
@@ -19,14 +21,14 @@ approved changes and the checks conditional case operation.
 
 ## Added
 
-### new:conditional-verification
+### FLOW-170
 Verify and Done MUST classify declared cases for evaluated modules using the
 approved projection, retaining the separate deferred results. They MUST
 enforce nondeferred coverage and fail-first for reachable behavior, and
 reject a deferral that leaves an enforced obligation without executed
 coverage.
 
-### new:conditional-status
+### FLOW-171
 Status MUST list pending deferred and due declarations separately, naming
 module, requirement, testcase, declaring change, prerequisite and reason. It
 MUST distinguish activation from evidence of execution without assuming a
@@ -52,3 +54,18 @@ still unavailable, a missing or failing case and a passing correction. Check
 retained reports and errors identify both changes. Preserve original
 fail-first for the reachable scene behavior, no duplicate runs and the
 no-commit rule on failure.
+
+Fail-first on the current implementation: FLOW-025 omits activation-only
+modules and allows the prerequisite to apply while the declared assertion is
+skipped. FLOW-170 leaves conditional case results empty and the uncovered scene
+error omits the declaration and prerequisite identities. FLOW-171 omits both
+declaration lists, including after an archive move.
+
+Implementation entry points are `packages/workflow/internal/lifecycle/claim.go`,
+`verify.go`, `measurements.go` and `status.go`. The evals declare the result and
+status fields in the workflow interface. Verification keeps the original JUnit
+reports, and Status can associate a retained testcase with its declaration.
+## Provenance
+
+- evals 2026-12-26T00:55:15.52411153Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=359 failing=17 passing=342
+
