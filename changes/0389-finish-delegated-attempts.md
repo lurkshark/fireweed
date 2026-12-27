@@ -1,0 +1,68 @@
+---
+bases:
+    FLOW-051: 8af47930
+module: workflow
+---
+
+## Motivation
+
+[Issue #47](https://github.com/lurkshark/fireweed/issues/47) needs a safe completion boundary when delivery is repeated or a
+coordinator loses the response after a phase commit.
+
+## Interface
+
+Expose FinishInvocation for the reservation from bind-delegated-invocations
+and return the ordinary Result plus disposition and recovery action.
+Record the verified transition separately from the host's reported session,
+model and termination. Allow a restricted Audit submission for an audit ID.
+
+## Added
+
+### new:invocation-admission
+FinishInvocation MUST reject stale, expired, wrong-role or mismatched
+submissions before importing anything or running hooks. It MUST recheck
+the claim, base and protected inputs while allowing phase-permitted edits.
+An outstanding reservation MUST prevent unrelated Done or Block calls
+from consuming that attempt.
+
+### new:invocation-verification
+An admitted success MUST follow the same full verification and transition
+as Done exactly once, including zone, audit, challenge and concurrent-edit
+checks. A verification failure MUST retain evidence and work without
+committing an advance. A reported host failure MUST NOT authorize Done.
+
+### new:invocation-reconciliation
+Duplicate or concurrent completion MUST produce at most one transition and
+one verification charge. Invocation MUST recover a recorded result after
+response loss. An interrupted completion with uncertain effects MUST stop
+for owner reconciliation with evidence and remaining allowance intact,
+without repeating hooks or a commit automatically.
+
+## Modified
+
+### FLOW-051
+Each successful Done MUST append one provenance line containing phase,
+date, manual or configured agent, version, playbook hash and result counts.
+For delegated work it MUST identify the configured alias and host delivery
+without treating reported session facts as verified. It MUST preserve
+existing nonblank provenance lines in order, allowing normalization of
+blank separators.
+
+## Removed
+
+## Decisions
+
+## Notes
+
+Use a counting hook and a fresh caller after completion. Return an
+already recorded outcome on identical redelivery. Reject a different
+submission for the same ID with P01 and advise inspecting Invocation.
+Reject an expired or cancelled ID with P01 and a recovery action.
+Exercise a duplicate after the worker has changed only permitted files. Race two copies,
+change a frozen eval, substitute a playbook, change HEAD, and edit allowed
+production code during verification. Check the existing P02 ownership,
+P03 input and P09 audit diagnostics. Preserve review blocks, Questions,
+reports and phase history. Treat an in-flight completion as exclusive
+against cancellation. Keep the original manual path when no reservation
+is outstanding. Reject any second invocation ID for an unsettled result.
+Exercise a lost response both before and after the final claim release.
