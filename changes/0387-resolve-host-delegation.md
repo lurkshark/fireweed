@@ -1,6 +1,6 @@
 ---
 module: project
-phase: audit
+phase: impl
 run: 20261227T221900-df175b635be749773964af52
 ---
 
@@ -57,4 +57,8 @@ text. Use synthetic values to check redaction and preserve old projects.
 ## Provenance
 
 - evals 2026-12-27T22:23:11.74543116Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=446 failing=26 passing=420
+- audit 2026-12-27T22:23:22.998915931Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked PRJ-103, PRJ-104, PRJ-105
