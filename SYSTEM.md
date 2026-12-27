@@ -23,7 +23,7 @@ The controller is `.fireweed/bin/fireweed`, a separate build of this repository,
 The two active Codex commands are shell templates in `fireweed.yaml`. Fireweed writes the prompt to a temporary file and the shell redirects it to Codex on stdin. The final `-` tells Codex to read stdin. Keep `{prompt_file}` outside shell quotes so Fireweed can quote the path. This keeps large prompts out of the process argument list.
 
 - Workers and regeneration runs use `codex exec --ephemeral --ignore-user-config -m gpt-6.2-sol -c 'model_reasoning_effort="high"' -s workspace-write - < {prompt_file}`
-- Separate restricted auditors use `codex exec --ephemeral --ignore-user-config -m gpt-6.2-astra -c 'model_reasoning_effort="medium"' -s workspace-write - < {prompt_file}`
+- Separate restricted auditors use `codex exec --ephemeral --ignore-user-config -m gpt-6.3-astra -c 'model_reasoning_effort="high"' -s workspace-write - < {prompt_file}`
 
 For an owner-approved drill that explicitly selects `--agent opencode-deepseek-v4-1-flash-high`, use that alias as defined in `fireweed.yaml`. Do not silently change the model or effort or retry indefinitely after an access failure.
 
