@@ -58,6 +58,9 @@ type RunRequest struct {
 	Timeout       time.Duration
 	Max           int
 	For           time.Duration
+	// ObserveVerification, when set, is called synchronously once per budget
+	// verification record before the next agent invocation or Run returns.
+	ObserveVerification func(VerificationRecord)
 }
 
 type RunResult struct {

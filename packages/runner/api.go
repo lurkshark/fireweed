@@ -19,6 +19,7 @@ type StepResult = model.StepResult
 type RunRequest = model.RunRequest
 type RunResult = model.RunResult
 type PhaseOutcome = model.PhaseOutcome
+type VerificationRecord = model.VerificationRecord
 type OutcomeKind = model.OutcomeKind
 type OutcomeAction = model.OutcomeAction
 type QueueSummary = model.QueueSummary

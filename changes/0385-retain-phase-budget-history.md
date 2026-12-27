@@ -1,5 +1,7 @@
 ---
 module: runner
+phase: audit
+run: 20261227T075112-35c7f9dd9ea22bc1b9bbf78f
 ---
 
 ## Motivation
@@ -18,18 +20,18 @@ RunRequest for plain CLI progress during execution.
 
 ## Added
 
-### new:budget-sequence
+### RUN-097
 Next MUST preserve every completed verification’s budget observations and
 diagnostics in invocation order, including retries, returns to evals and the
 final failed attempt. It MUST distinguish an unevaluated phase from a
 measured phase without warnings.
 
-### new:run-budgets
+### RUN-098
 Run MUST retain the ordered records from all processed changes including
 blocks and early stops, associating each with change, phase and attempt. It
 MUST preserve original warning severity and error outcomes.
 
-### new:budget-progress
+### RUN-099
 When an observer is supplied, Run MUST deliver each verification record
 once before the next agent invocation or return. The ordered records MUST
 match the returned history, including when the run stops early.
@@ -47,3 +49,16 @@ identical B02 measurements separated by an audit, a changed value,
 resolution, a blocked independent change and an early stop. Compare
 diagnostics with the corresponding workflow data before any human
 presentation filtering.
+
+The controller accepted fail-first evidence for RUN-097 through RUN-099.
+The three new evals failed on missing records or observer delivery, and
+327 other cases passed.
+
+Capture the workflow budget data and link the retained cost report in
+`packages/runner/internal/next/next.go` and `packages/runner/internal/next/outcomes.go`.
+Pass the observer through `packages/runner/internal/run/run.go`. The history
+uses the existing ordered outcomes.
+## Provenance
+
+- evals 2026-12-27T08:02:43.726718264Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=330 failing=3 passing=327
+
