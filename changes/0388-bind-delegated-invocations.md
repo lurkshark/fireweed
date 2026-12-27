@@ -1,6 +1,6 @@
 ---
 module: workflow
-phase: audit
+phase: impl
 run: 20261227T225452-93f991c78f0714a7540cfb15
 ---
 
@@ -68,7 +68,11 @@ The evals use an empty ID to look up the outstanding invocation and
 `Request.InvocationID` to bind Done to a specific reservation. Controller
 Verify passed evals with 371 passing cases and 14 expected failures covering
 FLOW-175 through FLOW-178.
+## Audit
+
+No findings; checked FLOW-175, FLOW-176, FLOW-177, FLOW-178
 ## Provenance
 
 - evals 2026-12-27T23:05:37.201602189Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=385 failing=14 passing=371
+- audit 2026-12-27T23:05:59.016359888Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
