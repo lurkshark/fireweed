@@ -1,8 +1,9 @@
 ---
+audit_rounds: 1
 bases:
     FLOW-005: 5241bed9
 module: workflow
-phase: audit
+phase: evals
 run: 20261227T054410-093f32adc467b43a59d777fa
 ---
 
@@ -56,7 +57,11 @@ omits the complete module SPEC.md path.
 
 The implementation-writable file is
 `packages/workflow/internal/lifecycle/context.go`.
+## Audit
+
+- FLOW-172: "For compact Context the affected set MUST include Added" — The Added-only case checks that unrelated choices are excluded. No assertion checks that compact Context includes a retained decision linked to the assigned Added ID.
 ## Provenance
 
 - evals 2026-12-27T05:51:02.93836802Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=368 failing=6 passing=362
+- audit 2026-12-27T05:51:22.986695881Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
