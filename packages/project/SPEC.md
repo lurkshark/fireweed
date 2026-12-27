@@ -408,6 +408,23 @@ document and reference. It MUST resolve proposed links against the change
 projection, including local Added handles. It MUST allow historical
 references to subsequently removed IDs in archived entries.
 
+### PRJ-103
+ResolveHostPolicy MUST treat an absent agent.host as disabled. With a
+worker mapping, which may be empty, it MUST select agent.default and use
+command audit unless agent.host.audit is a mapping requesting a tool-free
+verdict. It MUST retain configured commands for ordinary execution.
+
+### PRJ-104
+Each hosted role MUST accept optional nonempty model and effort strings as
+required selections. ResolveHostPolicy MUST reject a present agent.host
+without a worker mapping, unknown host fields, invalid role settings or an
+invalid alias reference with C01 naming the setting without its value.
+
+### PRJ-105
+With delegation and audit enabled, ResolveHostPolicy MUST reject an omitted
+audit.agent with C01 instead of inheriting agent.default. Hosted audit MUST
+require enabled audit and an audit.agent distinct from agent.default.
+
 ## Decisions
 
 [0126-spec-history-query] History reads the project's current archive files, as the archive-backed show
