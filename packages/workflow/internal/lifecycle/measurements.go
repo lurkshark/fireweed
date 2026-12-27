@@ -52,42 +52,75 @@ func measure(snapshot project.Snapshot, module project.Module, report checks.Rep
 	return cost, err
 }
 
-func budgetWarnings(snapshot project.Snapshot, costs []model.ModuleCost) []project.Diagnostic {
+func budgetObservations(snapshot project.Snapshot, costs []model.ModuleCost) []model.BudgetObservation {
 	config := mapping(snapshot.Config["budgets"])
 	timeLimit := 15 * time.Minute
 	if duration, err := time.ParseDuration(str(config["verify_time"])); err == nil && duration > 0 {
 		timeLimit = duration
 	}
-	caseLimit := integer(config["cases_per_spec"], 15)
+	caseLimit := float64(integer(config["cases_per_spec"], 15))
 	ratioLimit := float64(integer(config["eval_ratio"], 4))
 	if ratio, ok := config["eval_ratio"].(float64); ok {
 		ratioLimit = ratio
 	}
-	var warnings []project.Diagnostic
+	modules := make([]string, 0, len(costs))
 	var seconds float64
 	for _, cost := range costs {
+		modules = append(modules, cost.Module)
 		seconds += cost.Seconds
 	}
-	if seconds > timeLimit.Seconds() {
-		warnings = append(warnings, warning("B01", "", "verification took %gs (limit %gs)", seconds, timeLimit.Seconds()))
-	}
+	timeLimitSeconds := timeLimit.Seconds()
+	observations := []model.BudgetObservation{{
+		Code: "B01", Modules: modules, Observed: &seconds, Limit: timeLimitSeconds,
+		Exceeded: seconds > timeLimitSeconds,
+	}}
 	for _, cost := range costs {
-		module := moduleNamed(snapshot, cost.Module)
 		for _, id := range slices.Sorted(maps.Keys(cost.CasesPerSpec)) {
-			count := cost.CasesPerSpec[id]
-			if count > caseLimit {
-				warnings = append(warnings, warning("B02", module.Dir, "%s: %d cases (limit %d)", id, count, caseLimit))
-			}
+			count := float64(cost.CasesPerSpec[id])
+			observations = append(observations, model.BudgetObservation{
+				Code: "B02", Modules: []string{cost.Module}, SpecID: id, Observed: &count, Limit: caseLimit,
+				Exceeded: count > caseLimit,
+			})
 		}
 		var ratio float64
-		if cost.DisposableLines != 0 {
-			ratio = float64(cost.EvalLines) / float64(cost.DisposableLines)
-		} else if cost.EvalLines > 0 {
-			ratio = math.Inf(1)
+		comparison := model.BudgetObservation{
+			Code: "B03", Modules: []string{cost.Module}, Observed: &ratio, Limit: ratioLimit,
+			EvalLines: cost.EvalLines, DisposableLines: cost.DisposableLines,
 		}
-		if ratio > ratioLimit {
-			warnings = append(warnings, warning("B03", module.Dir, "%s: eval/disposable ratio %g (%d/%d lines, limit %g)",
-				cost.Module, ratio, cost.EvalLines, cost.DisposableLines, ratioLimit))
+		switch {
+		case cost.DisposableLines > 0:
+			ratio = float64(cost.EvalLines) / float64(cost.DisposableLines)
+		case cost.EvalLines > 0:
+			comparison.Observed = nil
+		}
+		comparison.Exceeded = comparison.Observed == nil || ratio > ratioLimit
+		observations = append(observations, comparison)
+	}
+	return observations
+}
+
+func budgetWarnings(snapshot project.Snapshot, observations []model.BudgetObservation) []project.Diagnostic {
+	var warnings []project.Diagnostic
+	for _, observation := range observations {
+		if !observation.Exceeded {
+			continue
+		}
+		switch observation.Code {
+		case "B01":
+			warnings = append(warnings, warning(observation.Code, "", "verification took %gs (limit %gs)",
+				*observation.Observed, observation.Limit))
+		case "B02":
+			module := moduleNamed(snapshot, observation.Modules[0])
+			warnings = append(warnings, warning(observation.Code, module.Dir, "%s: %.0f cases (limit %.0f)",
+				observation.SpecID, *observation.Observed, observation.Limit))
+		case "B03":
+			module := moduleNamed(snapshot, observation.Modules[0])
+			ratio := math.Inf(1)
+			if observation.Observed != nil {
+				ratio = *observation.Observed
+			}
+			warnings = append(warnings, warning(observation.Code, module.Dir, "%s: eval/disposable ratio %g (%d/%d lines, limit %g)",
+				module.Name, ratio, observation.EvalLines, observation.DisposableLines, observation.Limit))
 		}
 	}
 	return warnings
@@ -126,8 +159,12 @@ func retainedConditionalEvidence(root, run, phase string, declaration project.Co
 	return nil
 }
 
-func retainCosts(state model.State, costs []model.ModuleCost, diagnostics []project.Diagnostic) error {
-	snapshot := model.CostSnapshot{Run: state.Run, Phase: state.Phase, RecordedAt: time.Now().UTC(), Modules: costs, Diagnostics: diagnostics}
+func retainCosts(result model.Result, diagnostics []project.Diagnostic) error {
+	state := result.State
+	snapshot := model.CostSnapshot{
+		Run: state.Run, Phase: state.Phase, RecordedAt: time.Now().UTC(), Modules: result.Costs,
+		BudgetObservations: result.BudgetObservations, Diagnostics: diagnostics,
+	}
 	return writeJSON(filepath.Join(runPath(state.Snapshot.Root, state.Run, state.Phase), "costs.json"), snapshot)
 }
 

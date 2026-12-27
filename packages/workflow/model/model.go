@@ -36,12 +36,13 @@ type Request struct {
 }
 
 type Result struct {
-	State            State
-	Reports          map[string]checks.Report
-	ConditionalCases []checks.ConditionalCaseResult
-	Costs            []ModuleCost
-	Diagnostics      []project.Diagnostic
-	PendingChallenge *Challenge
+	State              State
+	Reports            map[string]checks.Report
+	ConditionalCases   []checks.ConditionalCaseResult
+	Costs              []ModuleCost
+	BudgetObservations []BudgetObservation
+	Diagnostics        []project.Diagnostic
+	PendingChallenge   *Challenge
 }
 
 type ModuleCost struct {
@@ -52,12 +53,28 @@ type ModuleCost struct {
 	DisposableLines int
 }
 
+// BudgetObservation records one evaluated budget comparison.
+type BudgetObservation struct {
+	Code    string
+	Modules []string // Evaluated set for B01, one module for B02 or B03.
+	SpecID  string   `json:",omitempty"` // Set for B02.
+	// Observed is seconds for B01, cases for B02, and the ratio for B03.
+	// B03 uses nil for positive eval lines over zero disposable lines and zero when both counts are zero.
+	Observed *float64
+	Limit    float64 // In the same units as Observed.
+	Exceeded bool
+	// Line counts apply to B03 and are present even when its ratio is unbounded.
+	EvalLines       int
+	DisposableLines int
+}
+
 type CostSnapshot struct {
-	Run         string
-	Phase       string
-	RecordedAt  time.Time
-	Modules     []ModuleCost
-	Diagnostics []project.Diagnostic
+	Run                string
+	Phase              string
+	RecordedAt         time.Time
+	Modules            []ModuleCost
+	BudgetObservations []BudgetObservation `json:",omitempty"` // Nil for snapshots saved before observations were recorded.
+	Diagnostics        []project.Diagnostic
 }
 
 type QueueCounts struct {

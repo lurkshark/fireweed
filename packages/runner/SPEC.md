@@ -446,6 +446,22 @@ SPEC.md even when automatic context is compact. It MUST keep retired
 entries, changes and discarded target implementation out of those
 reconstruction inputs.
 
+### RUN-097
+Next MUST preserve every completed verification’s budget observations and
+diagnostics in invocation order, including retries, returns to evals and the
+final failed attempt. It MUST distinguish an unevaluated phase from a
+measured phase without warnings.
+
+### RUN-098
+Run MUST retain the ordered records from all processed changes including
+blocks and early stops, associating each with change, phase and attempt. It
+MUST preserve original warning severity and error outcomes.
+
+### RUN-099
+When an observer is supplied, Run MUST deliver each verification record
+once before the next agent invocation or return. The ordered records MUST
+match the returned history, including when the run stops early.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are

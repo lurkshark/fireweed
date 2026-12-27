@@ -2,6 +2,7 @@ package entry
 
 import (
 	"fmt"
+	"io"
 	"maps"
 	"path"
 	"slices"
@@ -312,7 +313,7 @@ func summarize(state workflow.State) changeSummary {
 	return changeSummary{state.Change.Slug, state.Run, state.Phase}
 }
 
-func (c command) runCommand(root string) response {
+func (c command) runCommand(root string, runDiagnostics io.Writer) response {
 	if c.name == "drill" {
 		return drill(root, c.arg(0), c.options["--agent"])
 	}
@@ -354,22 +355,48 @@ func (c command) runCommand(root string) response {
 		return response{status: status, plain: plain.String(), data: data, diagnostics: step.State.Diagnostics}
 	}
 
-	run, err := runner.Run(background(), runner.RunRequest{Root: root, Bin: bin, AllowUnmerged: allow, Max: c.max, For: c.duration})
+	request := runner.RunRequest{Root: root, Bin: bin, AllowUnmerged: allow, Max: c.max, For: c.duration}
+	if runDiagnostics != nil {
+		budgets := runBudgetWarnings{out: runDiagnostics, warnings: make(map[budgetWarningID]budgetWarningState)}
+		request.ObserveVerification = budgets.observe
+		defer budgets.summarize()
+	}
+	run, err := runner.Run(background(), request)
 	execution := summarizeExecution(run.Outcomes, run.Queue, run.Stop, err)
+	if runDiagnostics == nil {
+		for _, outcome := range run.Outcomes {
+			if outcome.Verification != nil {
+				execution.Verifications = append(execution.Verifications, *outcome.Verification)
+			}
+		}
+	}
+	var diagnostics []project.Diagnostic
+	for _, step := range run.Applied {
+		diagnostics = append(diagnostics, step.State.Diagnostics...)
+	}
+	if run.Stopped != nil {
+		diagnostics = append(diagnostics, run.Stopped.State.Diagnostics...)
+	}
+	if runDiagnostics != nil {
+		// The observer already presented the budget warnings in verification order.
+		diagnostics = slices.DeleteFunc(diagnostics, func(d project.Diagnostic) bool {
+			return d.Warning && isRunBudgetCode(d.Code)
+		})
+	}
 	status, reason := 0, ""
 	switch {
 	case runner.IsUsageStop(err) || runner.IsTimeStop(err):
 		status, reason = 3, err.Error()
 	case err != nil:
-		return execution.failure(err, action)
+		result := execution.failure(err, action)
+		result.diagnostics = append(result.diagnostics, diagnostics...)
+		return result
 	}
 	applied := make([]changeSummary, 0, len(run.Applied))
-	var diagnostics []project.Diagnostic
 	var plain strings.Builder
 	for _, step := range run.Applied {
 		summary := summarize(step.State)
 		applied = append(applied, summary)
-		diagnostics = append(diagnostics, step.State.Diagnostics...)
 		fmt.Fprintf(&plain, "Applied %s.\n", summary.Change)
 	}
 	switch {

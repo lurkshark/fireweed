@@ -264,9 +264,10 @@ func verifyEvals(ctx context.Context, request model.Request, result model.Result
 	}
 
 	if len(result.Costs) > 0 {
-		budgets := budgetWarnings(snapshot, result.Costs)
+		result.BudgetObservations = budgetObservations(snapshot, result.Costs)
+		budgets := budgetWarnings(snapshot, result.BudgetObservations)
 		result.Diagnostics = append(result.Diagnostics, budgets...)
-		if err := retainCosts(state, result.Costs, budgets); err != nil && executionErr == nil {
+		if err := retainCosts(result, budgets); err != nil && executionErr == nil {
 			executionErr = err
 		}
 	}

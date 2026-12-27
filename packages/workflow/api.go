@@ -13,6 +13,7 @@ type ApprovedSnapshot = model.ApprovedSnapshot
 type Request = model.Request
 type Result = model.Result
 type ModuleCost = model.ModuleCost
+type BudgetObservation = model.BudgetObservation
 type CostSnapshot = model.CostSnapshot
 type QueueCounts = model.QueueCounts
 type StatusReport = model.StatusReport

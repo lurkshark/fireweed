@@ -80,9 +80,10 @@ type outcomeRow struct {
 }
 
 type executionSummary struct {
-	Outcomes []outcomeRow   `json:"outcomes"`
-	Queue    queueSummary   `json:"queue_summary"`
-	Stop     runner.RunStop `json:"stop,omitempty"`
+	Outcomes      []outcomeRow                `json:"outcomes"`
+	Queue         queueSummary                `json:"queue_summary"`
+	Stop          runner.RunStop              `json:"stop,omitempty"`
+	Verifications []runner.VerificationRecord `json:"verifications,omitempty"`
 }
 
 func summarizeExecution(outcomes []runner.PhaseOutcome, queue runner.QueueSummary, stop runner.RunStop, err error) executionSummary {

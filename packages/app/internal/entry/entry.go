@@ -122,19 +122,23 @@ func (r response) write(out, errOut io.Writer, jsonMode bool) int {
 	}
 	fmt.Fprint(out, r.plain)
 	for _, d := range r.diagnostics {
-		fmt.Fprintf(errOut, "%s: ", d.Code)
-		if d.Warning {
-			fmt.Fprint(errOut, "warning: ")
-		}
-		if d.Path != "" {
-			fmt.Fprintf(errOut, "%s: ", d.Path)
-		}
-		fmt.Fprintln(errOut, d.Message)
+		writeDiagnostic(errOut, d)
 	}
 	if r.execution != nil {
 		r.execution.writeText(errOut)
 	}
 	return r.status
+}
+
+func writeDiagnostic(out io.Writer, d project.Diagnostic) {
+	fmt.Fprintf(out, "%s: ", d.Code)
+	if d.Warning {
+		fmt.Fprint(out, "warning: ")
+	}
+	if d.Path != "" {
+		fmt.Fprintf(out, "%s: ", d.Path)
+	}
+	fmt.Fprintln(out, d.Message)
 }
 
 type command struct {
@@ -351,10 +355,14 @@ func Run(args []string, out, errOut io.Writer) int {
 	if problem != "" {
 		return failure(2, "U01", "", problem+". "+usage(tokens)).write(out, errOut, jsonMode)
 	}
-	return c.execute().write(out, errOut, jsonMode)
+	var runDiagnostics io.Writer
+	if !jsonMode {
+		runDiagnostics = errOut
+	}
+	return c.execute(runDiagnostics).write(out, errOut, jsonMode)
 }
 
-func (c command) execute() response {
+func (c command) execute(runDiagnostics io.Writer) response {
 	switch c.name {
 	case "version":
 		return verbatim(assets.Version() + "\n")
@@ -401,7 +409,7 @@ func (c command) execute() response {
 	case "check", "check-commits", "ci", "doctor":
 		return c.checkCommand(root)
 	case "next", "run", "drill":
-		return c.runCommand(root)
+		return c.runCommand(root, runDiagnostics)
 	case "cache":
 		return c.cacheCommand(root)
 	case "decisions":

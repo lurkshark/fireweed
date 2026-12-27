@@ -31,23 +31,37 @@ const (
 	ActionStop          OutcomeAction = "stop"
 )
 
+// VerificationRecord holds the workflow budget data from one verification.
+type VerificationRecord struct {
+	Change             string // Repository-relative path of the pending change.
+	Run                string
+	Phase              string
+	Attempt            int
+	BudgetObservations []workflow.BudgetObservation
+	Diagnostics        []project.Diagnostic
+	// ReportPath is the repository-relative cost report, when retained.
+	// Workflow replaces this phase report on subsequent measurements.
+	ReportPath string
+}
+
 // PhaseOutcome holds the metadata for one attempt, including any resulting
 // lifecycle transition. Captured output is available separately in Steps.
 type PhaseOutcome struct {
-	Change      string // Repository-relative path of the pending change.
-	Run         string
-	Phase       string
-	Alias       string
-	Attempt     int
-	Kind        OutcomeKind
-	ClaimOID    string // Empty once the claim is released.
-	Action      OutcomeAction
-	Transport   project.PromptTransport
-	ContextMode string // Selected automatic context mode, full or compact.
-	PromptBytes int
-	ExitCode    *int   // Nil when the process has no numeric exit status.
-	LogPath     string // Repository-relative path of an existing invocation log.
-	SavedRef    string
+	Change       string // Repository-relative path of the pending change.
+	Run          string
+	Phase        string
+	Alias        string
+	Attempt      int
+	Kind         OutcomeKind
+	ClaimOID     string // Empty once the claim is released.
+	Action       OutcomeAction
+	Transport    project.PromptTransport
+	ContextMode  string // Selected automatic context mode, full or compact.
+	PromptBytes  int
+	ExitCode     *int   // Nil when the process has no numeric exit status.
+	LogPath      string // Repository-relative path of an existing invocation log.
+	SavedRef     string
+	Verification *VerificationRecord // Nil when the attempt has no budget measurements.
 }
 
 // QueueSummary reports pending counts at return and the number of changes

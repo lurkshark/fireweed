@@ -745,6 +745,19 @@ regenerates the module, Context MUST include all retained choices. It MUST
 include a shared match only once and keep superseded history out of the
 active list.
 
+### FLOW-173
+Verify and Done MUST expose B01 for the evaluated module set, B02 per
+measured module and spec and B03 per measured module as structured
+observations even below threshold. Observations MUST retain the actual limit
+and measurement under FLOW-099, including the line counts for a zero
+denominator.
+
+### FLOW-174
+Costs MUST return saved observations with their corresponding phase snapshot
+unaffected by later budgets or file changes. It MUST keep older snapshots
+without structured observations readable without inventing thresholds or
+resolving missing measurements.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.
@@ -773,3 +786,7 @@ Cost measurements use a Cost/Metric Markdown section with one row per measured
 module: module, seconds, cases per spec (`ID: count`), eval lines, disposable lines.
 
 - recover-blocked-attempts: Append recovery records to the controller-owned `## Recovery` section.
+
+- expose-budget-observations: For B03 with positive eval lines and zero disposable lines, the observed
+value is null, both line counts are recorded, and the budget is exceeded.
+When both line counts are zero, the observed ratio is zero.
