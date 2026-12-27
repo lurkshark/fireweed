@@ -58,8 +58,12 @@ define the session and option exchanges. Wire version 1 is stable per the
 [protocol repository](https://github.com/agentclientprotocol/agent-client-protocol).
 The schema release has a separate version. [coder/acp-go-sdk v0.20.0](https://github.com/coder/acp-go-sdk/tree/v0.20.0)
 targets schema 1.32.0 and wire 1. Its go.mod requires Go 1.21 with no
-other modules, compatible with this project's Go 1.23 floor. It supplies
-typed connections but requires checking extension and close handling.
-Prefer a narrow standard-library client for the selected methods unless
-the owner approves the extra SDK dependency and retained module edits.
-Do not change go.mod during a worker step.
+other modules, compatible with this project's Go 1.23 floor.
+
+If native ACP resumes, prefer the SDK's typed client connection and
+generated protocol types. This reduces maintenance of JSON-RPC framing,
+request correlation and protocol updates. Keep process supervision,
+audit isolation, retry accounting and verification in Fireweed.
+Check extension metadata, cancellation, session close and log redaction
+against a fake peer before adopting a pinned version. Have the owner
+approve the dependency and prepare go.mod separately before execution.

@@ -63,6 +63,6 @@ opaque. Exit 3 alone is not a Fireweed usage stop. RUN-008 uses configured
 final-line patterns. Keep logs private. A subprocess cannot guarantee
 the provider discarded a transcript.
 
-Owner decision before the native tranche starting with resolve-acp-profiles:
-is direct capability negotiation, event reporting and turn cancellation
-worth maintaining a client? The command example is useful independently.
+Native ACP is deferred under #48. This change covers command-mode
+documentation only. Record any gaps in capability negotiation, event
+reporting or cancellation on the issue before revisiting native support.
