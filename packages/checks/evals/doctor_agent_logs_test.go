@@ -129,6 +129,58 @@ exit 9
 	}
 }
 
+func Test_CHK_065_DoctorRedactsBuildValuesFromFailureButPreservesProbeLog(t *testing.T) {
+	const stdoutValue = "synthetic-private-build-stdout"
+	const stderrValue = "synthetic-private-build-stderr"
+	const commandValue = "synthetic-private-build-argument"
+	f := localDoctorFixture(t)
+	f.editConfig(func(config map[string]any) {
+		config["build"] = map[string]any{"env": map[string]any{
+			"FIREWEED_TEST_STDOUT":   stdoutValue,
+			"FIREWEED_TEST_STDERR":   stderrValue,
+			"FIREWEED_TEST_ARGUMENT": commandValue,
+			"FIREWEED_TEST_EMPTY":    "",
+			"FIREWEED_TEST_REMOVE":   nil,
+		}}
+		doctorCommands(config)[doctorWorkerAlias] = []any{"bash", ".fireweed/agent.sh", stdoutValue, stderrValue, commandValue}
+	})
+	f.put(".fireweed/agent.sh", `#!/bin/bash
+for i in {1..21}; do printf 'stdout-line-%02d\n' "$i"; done
+printf 'stdout private value: %s\n' "$1"
+printf 'stderr private value: %s\nstderr ending\n' "$2" >&2
+exit 9
+`)
+	f.commit()
+
+	report := checks.Doctor(context.Background(), f.request(false))
+	expectDoctorRealProbe(t, report, "worker", false)
+	expectDoctorRealProbe(t, report, "audit", true)
+	var stdout strings.Builder
+	for i := 1; i <= 21; i++ {
+		fmt.Fprintf(&stdout, "stdout-line-%02d\n", i)
+	}
+	fmt.Fprintf(&stdout, "stdout private value: %s\n", stdoutValue)
+	stderr := "stderr private value: " + stderrValue + "\nstderr ending\n"
+	doctorProbeLog(t, f, report, "worker", stdout.String(), stderr)
+
+	if !hasDoctorDiagnostic(report, "C15", false, "worker", ".fireweed/agent.sh", "exit 9", "stdout-line-05", "stdout-line-21", "stdout private value:", "stderr private value:", "stderr ending") {
+		t.Errorf("missing C15 command, exit or output tail: %s", doctorText(report))
+	}
+	for _, d := range report.Diagnostics {
+		if d.Code != "C15" {
+			continue
+		}
+		if strings.Contains(d.Message, "stdout-line-04") {
+			t.Error("C15 included output before the last 20 lines")
+		}
+		for _, value := range []string{stdoutValue, stderrValue, commandValue} {
+			if strings.Contains(d.Message, value) {
+				t.Errorf("C15 disclosed synthetic build value %q", value)
+			}
+		}
+	}
+}
+
 func Test_CHK_081_DoctorProbeLogsShareFreshRunAndPreserveStreams(t *testing.T) {
 	f := localDoctorFixture(t)
 	f.put(".fireweed/agent.sh", "#!/bin/bash\nprintf 'worker stdout Ω without newline'; printf 'worker stderr β without newline' >&2; printf 'FIREWEED_DOCTOR_OK\\n'\n")

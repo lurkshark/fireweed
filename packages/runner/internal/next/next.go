@@ -265,6 +265,10 @@ func invokePhase(ctx context.Context, request model.AgentRequest, promptPolicy p
 		return agent, false, nil, err
 	}
 	agent, invocationErr = invoke.Attempt(ctx, request)
+	var cacheErr invoke.BuildCacheUnavailable
+	if errors.As(invocationErr, &cacheErr) {
+		return agent, false, nil, fmt.Errorf("%s: %w", request.Phase, invocationErr)
+	}
 	return agent, true, invocationErr, nil
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,12 +72,39 @@ func hookArgs(command any, values map[string]string) ([]string, error) {
 	}
 }
 
-func runHook(ctx context.Context, root string, command any, values map[string]string, bin string, timeout time.Duration) (gitstore.Result, error) {
+func runHook(ctx context.Context, snapshot project.Snapshot, command any, values map[string]string, bin string, timeout time.Duration) (result gitstore.Result, err error) {
 	args, err := hookArgs(command, values)
 	if err != nil {
 		return gitstore.Result{}, err
 	}
-	result, err := gitstore.Run(ctx, gitstore.Request{Args: args, Dir: root, Env: map[string]string{"FIREWEED_BIN": bin}, Timeout: timeout})
+	policy, err := project.ResolveBuildPolicy(snapshot.Config)
+	if err != nil {
+		return gitstore.Result{}, err
+	}
+	request := gitstore.Request{
+		Args: args, Dir: snapshot.Root, Timeout: timeout,
+		Env: map[string]string{"FIREWEED_BIN": bin},
+	}
+	for name, value := range policy.Env {
+		if value == nil {
+			request.UnsetEnv = append(request.UnsetEnv, name)
+		} else {
+			request.Env[name] = *value
+		}
+	}
+	if policy.Cache != nil {
+		cacheEnv, release, acquireErr := project.AcquireBuildCache(snapshot.Root, *policy.Cache)
+		if acquireErr != nil {
+			return gitstore.Result{}, acquireErr
+		}
+		defer func() {
+			if releaseErr := release(); releaseErr != nil {
+				err = errors.Join(err, releaseErr)
+			}
+		}()
+		maps.Copy(request.Env, cacheEnv)
+	}
+	result, err = gitstore.Run(ctx, request)
 	if err != nil {
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
@@ -123,7 +151,7 @@ func Evaluate(ctx context.Context, request model.HookRequest) (model.Report, err
 	defer os.RemoveAll(temp)
 	reportPath := filepath.Join(temp, "report.xml")
 	values := map[string]string{"module": module.Name, "module_dir": module.Dir, "report": reportPath}
-	process, err := runHook(ctx, request.Snapshot.Root, command, values, request.Bin, request.Timeout)
+	process, err := runHook(ctx, request.Snapshot, command, values, request.Bin, request.Timeout)
 	report := model.Report{HookExit: process.ExitCode, Stdout: process.Stdout, Stderr: process.Stderr}
 	if err != nil {
 		return report, contracts.CodedError{Code: "C11", Subject: module.Name, Cause: err}

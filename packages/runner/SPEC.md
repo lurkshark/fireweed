@@ -425,6 +425,20 @@ naming phase, measured bytes, agent.max_prompt_bytes limit and a remedy,
 retaining held work without truncation. Invalid mode or budget MUST yield
 C01 identifying the setting before invocation.
 
+### RUN-094
+InvokeAgent for ordinary workers MUST apply configured overrides and
+removals and supply the managed cache path to the configured variable and
+wrapper placeholder for the whole invocation. It MUST release active use on
+every return. Next MUST stop before worker launch on cache acquisition
+failure with a remedy and held work intact.
+
+### RUN-095
+Auditors and independent challenge reviewers MUST receive configured
+removals without inherited access through the managed variable, wrapper
+expansion or a copied cache. Reconstruction MUST keep the ordinary build
+cache out of drill inputs. With no build policy existing environment and
+wrapper behavior MUST remain unchanged.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are

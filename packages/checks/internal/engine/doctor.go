@@ -46,19 +46,26 @@ type doctorCanaries struct {
 }
 
 type doctorState struct {
-	ctx      context.Context
-	req      model.DoctorRequest
-	report   model.DoctorReport
-	root     string
-	snapshot project.Snapshot
-	canaries doctorCanaries
-	names    [2]string
-	dirs     [2]string
-	prefixes [2]string
-	goModule string
+	ctx           context.Context
+	req           model.DoctorRequest
+	report        model.DoctorReport
+	root          string
+	snapshot      project.Snapshot
+	buildPolicy   project.BuildPolicy
+	buildRedactor *strings.Replacer
+	cachePath     string
+	cacheSandbox  model.DoctorCheck
+	canaries      doctorCanaries
+	names         [2]string
+	dirs          [2]string
+	prefixes      [2]string
+	goModule      string
 }
 
 func (d *doctorState) issue(code, msg, path string, warning bool) {
+	if code == "C15" {
+		msg = d.redactBuildValues(msg)
+	}
 	d.report.Diagnostics = append(d.report.Diagnostics, project.Diagnostic{Code: code, Message: msg, Path: path, Warning: warning})
 }
 func (d *doctorState) check(name, module string, ok bool, detail string) {
@@ -72,7 +79,7 @@ func (d *doctorState) fail(name, module, hook, detail string) {
 	d.issue("C14", name+" "+hook+": "+detail, "", false)
 }
 
-func Doctor(ctx context.Context, request model.DoctorRequest) model.DoctorReport {
+func Doctor(ctx context.Context, request model.DoctorRequest) (report model.DoctorReport) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -96,6 +103,30 @@ func Doctor(ctx context.Context, request model.DoctorRequest) model.DoctorReport
 	}
 	d.snapshot = snapshot
 	d.boundaryWarnings(snapshot)
+	d.buildPolicy, err = project.ResolveBuildPolicy(snapshot.Config)
+	if err != nil {
+		d.issue("C14", "Check the build policy in fireweed.yaml. "+err.Error(), "", false)
+		return d.report
+	}
+	d.buildRedactor = buildValueRedactor(d.buildPolicy.Env)
+	if d.buildPolicy.Cache != nil {
+		d.cacheSandbox = model.DoctorCheck{Name: doctorCacheSandbox, Detail: "untested (worker probe did not run)"}
+		if request.NoAgent {
+			d.cacheSandbox.Detail = "untested (--no-agent)"
+		}
+		defer func() { report.Checks = append(report.Checks, d.cacheSandbox) }()
+	}
+	release, ok := d.preflightCache(snapshot.Root)
+	if !ok {
+		return d.report
+	}
+	if release != nil {
+		defer func() {
+			if err := release(); err != nil {
+				report.Diagnostics = append(report.Diagnostics, project.Diagnostic{Code: "C14", Message: d.redactBuildValues(err.Error())})
+			}
+		}()
+	}
 	if err = d.readRecipe(request.Root); err != nil {
 		d.issue("C14", err.Error(), "", false)
 		return d.report
@@ -130,7 +161,9 @@ func Doctor(ctx context.Context, request model.DoctorRequest) model.DoctorReport
 	d.root = scratch
 	setup := mapValue(snapshot.Config, "hooks")["setup"]
 	if setup != nil {
-		p, e := runHook(ctx, scratch, setup, nil, request.Bin, request.Timeout)
+		setupSnapshot := snapshot
+		setupSnapshot.Root = scratch
+		p, e := runHook(ctx, setupSnapshot, setup, nil, request.Bin, request.Timeout)
 		if e != nil || p.ExitCode != 0 {
 			d.fail("setup", "", "setup", fmt.Sprintf("hook %v: %v; exit %d; %s %s", setup, e, p.ExitCode, p.Stdout, p.Stderr))
 			return d.report
@@ -840,7 +873,7 @@ func (d *doctorState) probeAgents(projectRoot, common string) {
 		profile, err := project.ResolveAgentProfile(config, role, "")
 		if err != nil {
 			detail := fmt.Sprintf("%s agent selection: %v", role, err)
-			d.check(role, "", false, detail)
+			d.check(role, "", false, d.redactBuildValues(detail))
 			d.issue("C15", detail, "", false)
 			continue
 		}
@@ -854,18 +887,33 @@ func (d *doctorState) probeAgents(projectRoot, common string) {
 }
 
 func (d *doctorState) probeAgent(name string, profile project.AgentProfile, wrap any, common, logDir string) error {
-	probe, err := d.prepareAgentProbe(profile, wrap, common, "Reply with exactly "+doctorReply)
+	prompt := "Reply with exactly " + doctorReply
+	var marker string
+	if name == "worker" && d.buildPolicy.Cache != nil {
+		var instruction string
+		marker, instruction = d.workerCacheChallenge(filepath.Base(logDir))
+		prompt += instruction
+		defer os.Remove(marker)
+	}
+	probe, err := d.prepareAgentProbe(profile, wrap, common, prompt)
 	display := fmt.Sprint(profile.Command)
 	if err != nil {
-		d.check(name, "", false, err.Error())
+		d.check(name, "", false, d.redactBuildValues(err.Error()))
 		d.issue("C15", name+" command "+display+": "+err.Error(), "", false)
 		return err
 	}
 	defer probe.cleanup()
+	if cache := d.buildPolicy.Cache; cache != nil {
+		if name == "audit" {
+			probe.request.UnsetEnv = []string{cache.Variable}
+		} else {
+			probe.request.Env = map[string]string{cache.Variable: d.cachePath}
+		}
+	}
 	logPath := filepath.Join(logDir, "doctor-"+name+"-1.log")
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 	if err != nil {
-		d.check(name, "", false, "agent log: "+err.Error())
+		d.check(name, "", false, "agent log: "+d.redactBuildValues(err.Error()))
 		d.issue("C15", name+" agent log: "+err.Error(), "", false)
 		return err
 	}
@@ -876,24 +924,38 @@ func (d *doctorState) probeAgent(name string, profile project.AgentProfile, wrap
 	if logErr != nil {
 		d.issue("C15", name+" agent log "+logPath+": "+logErr.Error(), "", false)
 	}
+	var cacheFailure string
+	if marker != "" {
+		cacheFailure = d.checkWorkerCache(marker, profile.Transport)
+	}
 	if ok {
 		detail := "fixed reply received" + detailLog
 		if logErr != nil {
-			detail += "; log error: " + logErr.Error()
+			detail += "; log error: " + d.redactBuildValues(logErr.Error())
 		}
 		d.check(name, "", logErr == nil, detail)
-		return nil
+	} else {
+		d.check(name, "", false, d.redactBuildValues(fmt.Sprintf("exit %d: %v", p.ExitCode, e))+detailLog)
 	}
-	d.check(name, "", false, fmt.Sprintf("exit %d: %v%s", p.ExitCode, e, detailLog))
-	tail := finalLines(20, p.Stdout, p.Stderr)
-	kind := "command failure"
-	for _, pattern := range doctorStringList(d.snapshot.Config["limit_patterns"]) {
-		if pattern != "" && strings.Contains(strings.ToLower(tail), strings.ToLower(pattern)) {
-			kind = "usage limit"
-			break
+	if !ok || cacheFailure != "" {
+		kind := "cache check failed"
+		if !ok {
+			kind = "command failure"
+			tail := strings.ToLower(finalLines(20, p.Stdout, p.Stderr))
+			for _, pattern := range doctorStringList(d.snapshot.Config["limit_patterns"]) {
+				if pattern != "" && strings.Contains(tail, strings.ToLower(pattern)) {
+					kind = "usage limit"
+					break
+				}
+			}
 		}
+		message := fmt.Sprintf("%s %s: %s; exit %d; %v", name, kind, display, p.ExitCode, e)
+		if cacheFailure != "" {
+			message += ". " + cacheFailure
+		}
+		tail := finalLines(20, d.redactBuildValues(p.Stdout), d.redactBuildValues(p.Stderr))
+		d.issue("C15", message+"\n"+tail, "", false)
 	}
-	d.issue("C15", fmt.Sprintf("%s %s: %s; exit %d; %v\n%s", name, kind, display, p.ExitCode, e, tail), "", false)
 	return e
 }
 func writeDoctorProbeLog(file *os.File, stdout, stderr string) error {
