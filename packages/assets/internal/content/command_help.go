@@ -186,6 +186,11 @@ The auditor probe uses the alias selected by audit.agent. When audit.agent is
 omitted, the auditor uses the worker default. Both aliases refer to commands
 in agent.commands.
 
+With a managed build cache, Doctor checks required tools on PATH, the configured
+free-space floor, and controller write access. A separate worker probe checks
+write access from inside the configured sandbox. With --no-agent, Doctor still
+runs the controller checks and reports the worker sandbox check as skipped.
+
 Example selector values (dotted paths)
   agent.default: codex-gpt-6-1-sol-high
   audit.agent: codex-gpt-6-astra-medium
@@ -193,8 +198,8 @@ Example selector values (dotted paths)
 Example
   fireweed doctor --no-agent
 
-See fireweed help ci for deterministic checks and fireweed help agents-md to
-refresh managed guidance.
+See fireweed help cache to inspect cache usage, fireweed help ci for deterministic
+checks, and fireweed help agents-md to refresh managed guidance.
 `,
 	"new-module": `Scaffold a module in an initialized project. Writes SPEC.md and other files
 from the project's module templates into a new directory under a configured
@@ -693,6 +698,30 @@ Examples
 
 See fireweed help playbook for reconstruction guidance and fireweed help gc
 for drill ref retention.
+`,
+	"cache": `Inspect usage and manage Fireweed-owned build caches for the current Git project.
+
+Usage
+  fireweed cache [--json]
+  fireweed cache clean [--dry-run] [--json]
+
+Run fireweed cache to report cache keys, paths, sizes in bytes, and whether
+each entry is active. Linked worktrees share the repository's cache store.
+
+  --dry-run  Show a read-only cleanup plan listing inactive, owned entries.
+             Use this option with cache clean.
+
+To remove eligible entries, run fireweed cache clean. Cleanup rechecks
+ownership and removes only entries owned by this repository. It skips entries
+in active use by any linked worktree, even if a dry run listed them earlier.
+The command reports the entries it actually removed.
+
+Examples
+  fireweed cache
+  fireweed cache clean --dry-run
+  fireweed cache clean
+
+See fireweed help doctor to check access to the configured cache.
 `,
 	"gc": `In a Git project, gc prunes stale claims, attempt refs for archived changes, and drill refs older than gc.drill_max_age.
 Set gc.drill_max_age to a positive Go duration in fireweed.yaml.

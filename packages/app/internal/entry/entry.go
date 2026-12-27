@@ -193,6 +193,7 @@ var commands = map[string]syntax{
 	"commits":       {min: 1, max: 1},
 	"abandon":       {min: 1, max: 1},
 	"drill":         {min: 1, max: 1, values: "--agent"},
+	"cache":         {max: 1, flags: "--dry-run"},
 	"gc":            {},
 	"migrate":       {},
 
@@ -264,6 +265,10 @@ func parse(args []string) (command, string) {
 		return c, "--history cannot be combined with --projected"
 	case c.name == "agents-md" && !c.has("--write"):
 		return c, "agents-md requires --write"
+	case c.name == "cache" && len(c.args) > 0 && c.arg(0) != "clean":
+		return c, fmt.Sprintf("Unknown cache subcommand %q", c.arg(0))
+	case c.name == "cache" && c.has("--dry-run") && c.arg(0) != "clean":
+		return c, "--dry-run requires cache clean"
 	case c.name == "init" && (!c.has("--recipe") || !c.has("--agent")):
 		return c, "init requires --recipe and --agent"
 	case c.name == "recover" && (!c.has("--attempt") || strings.TrimSpace(c.options["--reason"]) == ""):
@@ -299,6 +304,8 @@ func usage(args []string) string {
 		return "Use fireweed recover <change> --attempt N --reason TEXT [--json]."
 	case args[0] == "review-challenge":
 		return "Use fireweed review-challenge <change> [--json]."
+	case args[0] == "cache":
+		return "Use fireweed cache [--json] or fireweed cache clean [--dry-run] [--json]."
 	case slices.Contains(args, "--stale"):
 		return "Use fireweed show --stale <change>."
 	case slices.Contains(args, "--fix"):
@@ -390,6 +397,8 @@ func (c command) execute() response {
 		return c.checkCommand(root)
 	case "next", "run", "drill":
 		return c.runCommand(root)
+	case "cache":
+		return c.cacheCommand(root)
 	default:
 		return c.workflowCommand(root)
 	}

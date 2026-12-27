@@ -15,6 +15,7 @@ import (
 
 	"github.com/lurkshark/fireweed/packages/assets"
 	"github.com/lurkshark/fireweed/packages/contracts"
+	"github.com/lurkshark/fireweed/packages/project"
 	"gopkg.in/yaml.v3"
 )
 
@@ -106,16 +107,21 @@ func readTree(dir string) (map[string]string, error) {
 	return files, err
 }
 
-func readRecipe(root, selection string) (assets.Recipe, error) {
+type setupRecipe struct {
+	assets.Recipe
+	build map[string]any
+}
+
+func readRecipe(root, selection string) (setupRecipe, error) {
 	if selection == "none" {
-		return assets.Recipe{Instructions: "Configure an eval hook that accepts the module and report path and writes JUnit XML, a boundaries hook that reports violations, and a setup hook to prepare scratch worktrees. See fireweed help doctor to check the hooks.\n"}, nil
+		return setupRecipe{Recipe: assets.Recipe{Instructions: "Configure an eval hook that accepts the module and report path and writes JUnit XML, a boundaries hook that reports violations, and a setup hook to prepare scratch worktrees. See fireweed help doctor to check the hooks.\n"}}, nil
 	}
 	if !strings.Contains(selection, "/") && selection != "." && selection != ".." {
 		recipe, err := assets.BuiltinRecipe(selection)
 		if err != nil {
 			err = coded("U02", selection, err)
 		}
-		return recipe, err
+		return setupRecipe{Recipe: recipe}, err
 	}
 	dir := selection
 	if !filepath.IsAbs(dir) {
@@ -124,28 +130,28 @@ func readRecipe(root, selection string) (assets.Recipe, error) {
 	metaFile := filepath.Join(dir, "recipe.yaml")
 	metadata, err := os.ReadFile(metaFile)
 	if err != nil {
-		return assets.Recipe{}, coded("C03", metaFile, err)
+		return setupRecipe{}, coded("C03", metaFile, err)
 	}
 	instructionsFile := filepath.Join(dir, "recipe.md")
 	instructions, err := os.ReadFile(instructionsFile)
 	if err != nil {
-		return assets.Recipe{}, coded("C03", instructionsFile, err)
+		return setupRecipe{}, coded("C03", instructionsFile, err)
 	}
 	var raw any
 	dec := yaml.NewDecoder(strings.NewReader(string(metadata)))
 	if err := dec.Decode(&raw); err != nil {
-		return assets.Recipe{}, coded("C03", metaFile, err)
+		return setupRecipe{}, coded("C03", metaFile, err)
 	}
 	var extra any
 	if err := dec.Decode(&extra); !errors.Is(err, io.EOF) {
 		if err == nil {
 			err = errors.New("recipe.yaml must contain one document")
 		}
-		return assets.Recipe{}, coded("C03", metaFile, err)
+		return setupRecipe{}, coded("C03", metaFile, err)
 	}
 	recipe, err := recipeMetadata(raw)
 	if err != nil {
-		return recipe, coded("C12", metaFile, err)
+		return setupRecipe{}, coded(cause(err, "C12"), metaFile, err)
 	}
 	recipe.Name, recipe.Instructions = "local", string(instructions)
 	filesDir := filepath.Join(dir, "files")
@@ -184,8 +190,8 @@ func stringList(raw any) ([]string, bool) {
 	return values, true
 }
 
-func recipeMetadata(raw any) (assets.Recipe, error) {
-	var recipe assets.Recipe
+func recipeMetadata(raw any) (setupRecipe, error) {
+	var recipe setupRecipe
 	fields, ok := raw.(map[string]any)
 	if !ok {
 		return recipe, errors.New("recipe metadata must be a mapping")
@@ -232,10 +238,14 @@ func recipeMetadata(raw any) (assets.Recipe, error) {
 			*field.target = values
 		}
 	}
+	if _, err := project.ResolveBuildPolicy(fields); err != nil {
+		return recipe, err
+	}
+	recipe.build, _ = fields["build"].(map[string]any)
 	return recipe, nil
 }
 
-func initConfig(recipe assets.Recipe, worker, auditor initAgent) ([]byte, error) {
+func initConfig(recipe setupRecipe, worker, auditor initAgent) ([]byte, error) {
 	parts := strings.Split(assets.Version(), ".")
 	minor, err := strconv.Atoi(parts[1])
 	if err != nil {
@@ -282,6 +292,9 @@ func initConfig(recipe assets.Recipe, worker, auditor initAgent) ([]byte, error)
 	if recipe.WorkerWritable != nil {
 		config["worker_writable"] = recipe.WorkerWritable
 	}
+	if recipe.build != nil {
+		config["build"] = recipe.build
+	}
 	return yaml.Marshal(config)
 }
 
@@ -309,6 +322,9 @@ func (c command) initProject(root string) response {
 	}
 	recipe, err := readRecipe(root, c.options["--recipe"])
 	if err != nil {
+		if cause(err, "") == "C01" {
+			return failed(2, err, "C01", "Correct the build policy in recipe.yaml and retry.")
+		}
 		return failed(2, err, "C03", initUsage)
 	}
 	config, err := initConfig(recipe, worker, auditor)

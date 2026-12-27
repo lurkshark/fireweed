@@ -35,7 +35,7 @@ Checks        check, coverage, check-commits, ci, pr-body
 Lifecycle     start, recover, verify, done, next, run, release, commits, abandon,
               review-challenge
 Regeneration  drill
-Maintenance   gc, migrate, agents-md
+Maintenance   cache, gc, migrate, agents-md
 Information   help, version, explain, playbook
 `
 
