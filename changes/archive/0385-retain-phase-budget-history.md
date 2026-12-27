@@ -1,6 +1,6 @@
 ---
 module: runner
-phase: impl
+phase: applied
 run: 20261227T075112-35c7f9dd9ea22bc1b9bbf78f
 ---
 
@@ -62,6 +62,7 @@ uses the existing ordered outcomes.
 
 - evals 2026-12-27T08:02:43.726718264Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=330 failing=3 passing=327
 - audit 2026-12-27T08:02:58.667429629Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-27T08:17:37.805188681Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=870 failing=0 passing=870
 
 ## Audit
 

@@ -43,7 +43,7 @@ func Execute(ctx context.Context, request model.RunRequest) (result model.RunRes
 	for request.Max <= 0 || len(result.Applied) < request.Max {
 		step, err := next.WithBudget(ctx, model.NextRequest{
 			Root: request.Root, Bin: request.Bin, AllowUnmerged: request.AllowUnmerged, Timeout: request.Timeout,
-		}, &budget)
+		}, &budget, request.ObserveVerification)
 		result.Outcomes = append(result.Outcomes, step.Outcomes...)
 		result.Queue.Applied += step.Queue.Applied
 		result.Queue.Pending, result.Queue.Available = step.Queue.Pending, step.Queue.Available

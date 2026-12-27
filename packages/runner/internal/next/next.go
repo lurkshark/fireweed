@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path"
 	"slices"
 	"strings"
 
@@ -36,10 +38,10 @@ func (e Blocked) Error() string { return e.Cause.Error() }
 func (e Blocked) Unwrap() error { return e.Cause }
 
 func Run(ctx context.Context, request model.NextRequest) (model.NextResult, error) {
-	return WithBudget(ctx, request, &policy.Budget{})
+	return WithBudget(ctx, request, &policy.Budget{}, nil)
 }
 
-func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.Budget) (result model.NextResult, err error) {
+func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.Budget, observeVerification func(model.VerificationRecord)) (result model.NextResult, err error) {
 	defer func() {
 		if result.State.Phase == "applied" {
 			result.Queue.Applied = 1
@@ -169,10 +171,23 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				}
 				repair = nil
 				priorAttempts := attemptsBeforeWorkerBlock(ctx, state)
+				reportPath := path.Join(".fireweed/runs", state.Run, state.Phase, "costs.json")
+				reportFile := workspace.Path(state.Snapshot.Root, reportPath)
+				previousReport, _ := os.Lstat(reportFile)
 				done, err = workflow.Done(ctx, workflow.Request{
 					Root: state.Snapshot.Root, Change: state.Change.Path, Bin: request.Bin,
 					Agent: invoke.Name(config, role), AgentAlias: agent.Alias, Timeout: timeout,
 				})
+				if record := verificationRecord(*outcome, done); record != nil {
+					// Workflow atomically replaces the report for each measurement.
+					if report, statErr := os.Lstat(reportFile); statErr == nil && report.Mode().IsRegular() && !os.SameFile(previousReport, report) {
+						record.ReportPath = reportPath
+					}
+					outcome.Verification = record
+					if observeVerification != nil {
+						observeVerification(cloneVerification(*record))
+					}
+				}
 				if done.State.Run != "" {
 					result.State = done.State
 					result.State.Diagnostics = append(result.State.Diagnostics, warnings...)

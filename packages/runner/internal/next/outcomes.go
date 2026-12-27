@@ -31,6 +31,38 @@ func phaseOutcome(state workflow.State, attempt int, agent invoke.AttemptResult,
 	return outcome
 }
 
+func verificationRecord(outcome model.PhaseOutcome, result workflow.Result) *model.VerificationRecord {
+	if len(result.BudgetObservations) == 0 {
+		return nil
+	}
+	record := &model.VerificationRecord{
+		Change: outcome.Change, Run: outcome.Run, Phase: outcome.Phase, Attempt: outcome.Attempt,
+		BudgetObservations: result.BudgetObservations,
+	}
+	for _, diagnostic := range result.Diagnostics {
+		switch diagnostic.Code {
+		case "B01", "B02", "B03":
+			record.Diagnostics = append(record.Diagnostics, diagnostic)
+		}
+	}
+	return record
+}
+
+// Give the observer its own copy so it cannot alter the returned history.
+func cloneVerification(record model.VerificationRecord) model.VerificationRecord {
+	record.Diagnostics = slices.Clone(record.Diagnostics)
+	record.BudgetObservations = slices.Clone(record.BudgetObservations)
+	for i := range record.BudgetObservations {
+		observation := &record.BudgetObservations[i]
+		observation.Modules = slices.Clone(observation.Modules)
+		if observation.Observed != nil {
+			value := *observation.Observed
+			observation.Observed = &value
+		}
+	}
+	return record
+}
+
 func interruptionKind(ctx context.Context) model.OutcomeKind {
 	if ctx.Err() == context.DeadlineExceeded {
 		return model.OutcomeTimeout
