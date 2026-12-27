@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: app
-phase: audit
+phase: impl
 run: 20261227T081742-da20d78d1cbf0b0255296504
 ---
 
@@ -70,7 +70,8 @@ Implementation can use the disposable CLI files
 - evals 2026-12-27T08:31:03.972512801Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=549 failing=8 passing=541
 - audit 2026-12-27T08:32:28.551378735Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-27T08:39:36.877964166Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=549 failing=8 passing=541
+- audit 2026-12-27T08:39:52.972041131Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 
 ## Audit
 
-- APP-194: "run --json MUST preserve every ordered verification record and warning" — The JSON eval compares all eight verification records and their 22 budget warnings. Only the plain-output eval counts repeated X03 boundary warnings, so dropping X03 occurrences from successful JSON output or from failure diagnostics would go undetected.
+No findings; checked APP-192, APP-193, APP-194
