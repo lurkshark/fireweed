@@ -3,7 +3,7 @@ audit_rounds: 1
 bases:
     FLOW-005: 5241bed9
 module: workflow
-phase: impl
+phase: applied
 run: 20261227T054410-093f32adc467b43a59d777fa
 ---
 
@@ -71,4 +71,5 @@ No findings; checked FLOW-005, FLOW-172
 - audit 2026-12-27T05:51:22.986695881Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-27T05:55:33.46919854Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=369 failing=7 passing=362
 - audit 2026-12-27T05:55:49.265781579Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-27T06:14:11.16761904Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1214 failing=0 passing=1214
 
