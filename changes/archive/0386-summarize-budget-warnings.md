@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: app
-phase: impl
+phase: applied
 run: 20261227T081742-da20d78d1cbf0b0255296504
 ---
 
@@ -71,6 +71,7 @@ Implementation can use the disposable CLI files
 - audit 2026-12-27T08:32:28.551378735Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
 - evals 2026-12-27T08:39:36.877964166Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=549 failing=8 passing=541
 - audit 2026-12-27T08:39:52.972041131Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-27T08:47:52.313438774Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=549 failing=0 passing=549
 
 ## Audit
 

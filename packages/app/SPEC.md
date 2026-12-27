@@ -796,6 +796,27 @@ and unknown selectors with U02, returning exit 2 with corrective guidance.
 It MUST retain null data on JSON failures and distinguish a valid empty
 selection from a lookup error.
 
+### APP-192
+Within one plain run invocation the CLI MUST display each new B01–B03
+warning at its first occurrence with code, measured module scope, spec ID
+where applicable, value and limit. It MUST surface new or changed values,
+thresholds and affected IDs before the next agent invocation or return,
+without suppressing errors.
+
+### APP-193
+Plain run MUST summarize unchanged repetitions by warning identity with a
+repeat count and a path to retained details, including on early exit. It
+MUST announce resolution at the next comparable measurement and display
+recurrence as new. Unevaluated modules or different B01 module sets MUST NOT
+imply resolution.
+
+### APP-194
+run --json MUST preserve every ordered verification record and warning from
+the runner, including repeats and failed runs, using diagnostics on failure
+with null data. Standalone commands MUST show their warnings independently
+of earlier invocations. Presentation MUST preserve exit codes and warning
+severity.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
