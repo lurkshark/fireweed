@@ -1,6 +1,6 @@
 ---
 module: app
-phase: impl
+phase: applied
 run: 20261227T070543-837a45899dbb528d3eab783d
 ---
 
@@ -57,6 +57,7 @@ interface needs no stub.
 
 - evals 2026-12-27T07:14:54.623570911Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=540 failing=21 passing=519
 - audit 2026-12-27T07:15:08.618799968Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-27T07:22:08.042491403Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=540 failing=0 passing=540
 
 ## Audit
 
