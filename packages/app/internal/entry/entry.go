@@ -177,6 +177,7 @@ var commands = map[string]syntax{
 	"list":          {},
 	"status":        {},
 	"show":          {min: 1, max: 2, flags: "--projected --history --stale"},
+	"decisions":     {min: 1, max: 1, values: "--id --origin"},
 	"context":       {min: 1, max: 1, flags: "--full"},
 	"check":         {flags: "--fix"},
 	"coverage":      {min: 1, max: 1, values: "--with-change"},
@@ -263,6 +264,8 @@ func parse(args []string) (command, string) {
 		return c, "--stale cannot be combined with --history or --projected"
 	case c.has("--history") && c.has("--projected"):
 		return c, "--history cannot be combined with --projected"
+	case c.has("--id") && c.has("--origin"):
+		return c, "Choose at most one of --id and --origin"
 	case c.name == "agents-md" && !c.has("--write"):
 		return c, "agents-md requires --write"
 	case c.name == "cache" && len(c.args) > 0 && c.arg(0) != "clean":
@@ -306,6 +309,8 @@ func usage(args []string) string {
 		return "Use fireweed review-challenge <change> [--json]."
 	case args[0] == "cache":
 		return "Use fireweed cache [--json] or fireweed cache clean [--dry-run] [--json]."
+	case args[0] == "decisions":
+		return "Use fireweed decisions <module> [--id ID | --origin SLUG] [--json]."
 	case slices.Contains(args, "--stale"):
 		return "Use fireweed show --stale <change>."
 	case slices.Contains(args, "--fix"):
@@ -399,6 +404,8 @@ func (c command) execute() response {
 		return c.runCommand(root)
 	case "cache":
 		return c.cacheCommand(root)
+	case "decisions":
+		return c.decisions(root)
 	default:
 		return c.workflowCommand(root)
 	}

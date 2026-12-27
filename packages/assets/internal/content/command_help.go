@@ -301,6 +301,32 @@ Examples
 See fireweed help modules to find module names and fireweed help stamp for
 recording base hashes.
 `,
+	"decisions": `Look up a module's retained and historical decisions in a Git project. Read-only.
+
+Usage
+  fireweed decisions <module> [--id ID | --origin SLUG] [--json]
+
+Argument and options
+  <module>       Required name of an existing module.
+  --id ID        Find choices linked to a spec ID in that module.
+  --origin SLUG  Find choices introduced by the change with this slug.
+
+Use at most one filter. Omit both to see the module's full decision list.
+
+Examples
+  fireweed decisions frames --id FRM-014
+  fireweed decisions frames --origin round-preview
+
+A shared decision links to multiple IDs and appears once with all its links.
+Unmarked choices appear under unscoped results, including in an --id lookup.
+Only explicit @spec markers assign links. Superseded results identify the
+change that retired each choice.
+
+For full context, open the archived change at the reported path to read its
+Motivation and Provenance. Use fireweed show <module> <ID> to read the current
+spec item. See fireweed help show for spec history and fireweed help playbook
+for authoring guidance.
+`,
 	"modules": `Show the project's resolved module dependency graph and zone map, including
 directories and ID prefixes. When this worktree holds a change, the command
 uses its approved projected graph. Read-only.

@@ -784,6 +784,18 @@ project cleanup, reporting actual removals and preserving active entries. It
 MUST return exit 0 on success, 2 for usage or configuration errors and 1 for
 cleanup refusal with the underlying cause and null JSON failure data.
 
+### APP-190
+`decisions <module> [--id ID | --origin SLUG]` MUST display
+project.Decisions results in plain text or ordered schema-1 array data with
+exit 0. It MUST show text, linked IDs, origin, available provenance and
+removal attribution, distinguishing active, unscoped and superseded choices.
+
+### APP-191
+decisions MUST reject combined, missing-value or repeated filters with U01
+and unknown selectors with U02, returning exit 2 with corrective guidance.
+It MUST retain null data on JSON failures and distinguish a valid empty
+selection from a lookup error.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;

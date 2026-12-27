@@ -30,7 +30,7 @@ Getting started in a Git project
 
 Setup         init, doctor
 Authoring     new-module, new-change, stamp
-Reading       list, status, show, modules, context
+Reading       list, status, show, decisions, modules, context
 Checks        check, coverage, check-commits, ci, pr-body
 Lifecycle     start, recover, verify, done, next, run, release, commits, abandon,
               review-challenge
@@ -78,6 +78,43 @@ When a caller or user must respond differently to two failure outcomes, specify 
 Use a unique change-local new:<slug> handle for each Added spec. Use lowercase letters, digits and hyphens in the slug. If one change needs a handle from another change, combine the changes into one. For example, declare new:lockout under Added in the same change that refers to it in Interface.
 
 Run fireweed stamp <change> after drafting edits under Modified or Removed. If a base is stale, inspect the conflict with fireweed show --stale <change>. Reconcile the edit with the current projected spec before running fireweed stamp again.
+
+## Specs, Decisions and Notes
+
+Keep rounding that callers rely on in an observable Spec with an ID and a
+matching eval. Record a previously unspecified durable choice in Decisions
+in one or two sentences. Put verification, debugging and recovery in Notes.
+
+- **Spec** FRM-014 FrameAt MUST round timestamps down to whole frames at the
+  supplied frame rate.
+- **Eval** Test_FRM_014_FrameRounding asserts that FrameAt returns frame 1
+  for 70 ms at 24 frames per second and frame 3 for 125 ms at the same rate.
+- **Decision** Under Decisions, write the linked entry below.
+- **Note** Reran the frame rounding eval and confirmed it passed.
+
+~~~markdown
+## Decisions
+
+- @spec(FRM-014) Use the project frame rate when initializing a new preview.
+~~~
+
+Start each linked entry with an @spec marker. For one choice shared by
+FRM-014 and FRM-015, use one marker with both IDs, @spec(FRM-014,FRM-015).
+If the spec is declared under Added as the change-local new:frame-rounding
+handle, link it with @spec(new:frame-rounding) in the same change.
+
+Existing unmarked entries remain readable as unscoped choices.
+
+To retire a choice that no longer applies, quote the exact entry from the
+module's Decisions under Removed decisions in a later change. Include the
+origin and @spec marker if present. Keep the rounding obligation and retain
+eval coverage for FRM-014 as long as callers still rely on it.
+
+~~~markdown
+## Removed decisions
+
+- round-preview: @spec(FRM-014) Use the project frame rate when initializing a new preview.
+~~~
 
 ` + conditionalCaseGuidance + `
 Do not commit during a worker step.`,
