@@ -1,5 +1,7 @@
 ---
 module: app
+phase: audit
+run: 20261227T070543-837a45899dbb528d3eab783d
 ---
 
 ## Motivation
@@ -12,13 +14,13 @@ history only selects archives that added or modified items.
 
 ## Added
 
-### new:decisions-cli
+### APP-190
 `decisions <module> [--id ID | --origin SLUG]` MUST display
 project.Decisions results in plain text or ordered schema-1 array data with
 exit 0. It MUST show text, linked IDs, origin, available provenance and
 removal attribution, distinguishing active, unscoped and superseded choices.
 
-### new:decisions-errors
+### APP-191
 decisions MUST reject combined, missing-value or repeated filters with U01
 and unknown selectors with U02, returning exit 2 with corrective guidance.
 It MUST retain null data on JSON failures and distinguish a valid empty
@@ -36,3 +38,22 @@ Query by both ends of a shared link and by a maintenance change slug, then
 retire one attributed choice and inspect both history and active results.
 Check old inline documents and unknown origins. Leave show --history and
 coverage unchanged.
+
+Fail-first evidence from `go test ./packages/app/evals -run '^Test_APP_19[01]_Decisions' -count=1`.
+APP-190 queries return U01 for an unknown command after the fixture successfully
+loads the choices and records the retirement. APP-191 gets that same U01 for
+unknown selectors that require U02 and for a valid empty selection. Invalid
+filter diagnostics omit the rejected options.
+
+`fireweed verify decisions-command --json` passed in evals. The report showed
+9 failing cases for APP-190 and 12 for APP-191, with no other eval failures.
+It reported B02 case-count and B03 eval-to-implementation line-ratio warnings.
+
+CLI registration and filter validation can be implemented in
+`packages/app/internal/entry/entry.go`. The query handler and rendering can live
+in `packages/app/internal/entry/decisions.go`. The existing public `app.Run`
+interface needs no stub.
+## Provenance
+
+- evals 2026-12-27T07:14:54.623570911Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=540 failing=21 passing=519
+
