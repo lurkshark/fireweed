@@ -143,9 +143,10 @@ func helpOverviewProse() string {
 }
 
 func helpOverviewEntries(overview string) map[string][]string {
-	names := regexp.MustCompile(`^(?:` + helpCommandNames() + `)$`)
+	commandNames := helpCommandNames() + `|cache`
+	names := regexp.MustCompile(`^(?:` + commandNames + `)$`)
 	columns := regexp.MustCompile(`[ \t]*:[ \t]+|[ \t]{2,}|\t|[ \t]+[-–—][ \t]+`)
-	entry := regexp.MustCompile(`^(?:[-*+] +|[0-9]+[.)] +)?[\x60*]*(` + helpCommandNames() + `)[\x60*]*(?:$|:|[ \t]+[-–—][ \t]+|[ \t]{2,}|\t)`)
+	entry := regexp.MustCompile(`^(?:[-*+] +|[0-9]+[.)] +)?[\x60*]*(` + commandNames + `)[\x60*]*(?:$|:|[ \t]+[-–—][ \t]+|[ \t]{2,}|\t)`)
 	heading := regexp.MustCompile(`^#{1,6}[ \t]+(.+)$`)
 	exampleHeading := regexp.MustCompile(`(?i)^(?:(?:usage )?examples?\b|usage[ :]*$)`)
 	entries := make(map[string][]string)
