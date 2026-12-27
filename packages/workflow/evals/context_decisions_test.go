@@ -213,6 +213,14 @@ func Test_FLOW_172_CompactContextUsesHeldChangeIDsAndRetainsAllForRegeneration(t
 			selected: []string{contextSharedChoice, contextRevisedChoice, contextRemovedChoice, contextFixChoice},
 		},
 		{name: "added only", added: added},
+		{
+			// Use a recorded assignment so the fixture can retain a choice for
+			// that ID. A fresh handle receives an ID unused by the module.
+			name:     "assigned addition alongside a fix",
+			fields:   "phase: evals\nrun: fixture-assigned-route\nfixes: [ALP-004]\n",
+			added:    "### ALP-005 [review]\nAlpha MUST describe the alternate route in the trace.\n",
+			selected: []string{contextEvalFixChoice, contextFixChoice},
+		},
 		{name: "eval fix only", fields: "eval_fix: [ALP-005]\n", selected: []string{contextEvalFixChoice}},
 		{name: "no affected IDs", all: true},
 		{name: "regeneration with an affected ID", fields: "regenerate: true\nfixes: [ALP-001]\n", all: true},
