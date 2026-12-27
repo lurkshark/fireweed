@@ -1,5 +1,7 @@
 ---
 module: app
+phase: audit
+run: 20261227T045053-ba3f89cf172888a516b24c53
 ---
 
 ## Motivation
@@ -12,19 +14,19 @@ need a safe preview and explicit cleanup, plus a recipe-level way to opt in.
 
 ## Added
 
-### new:recipe-build-policy
+### APP-187
 init with a local recipe MUST copy a valid optional build policy from
 recipe.yaml into fireweed.yaml, retaining null removals and explicit string
 values. It MUST refuse invalid policies with C01 and exit 2 before creating
 files and leave unconfigured projects opted out.
 
-### new:cache-report
+### APP-188
 `cache` MUST report project cache usage and `cache clean --dry-run` MUST
 present the inactive owned cleanup plan without deletion. Text and schema-1
 results MUST identify keys, paths, bytes and activity, including empty or
 disabled state without exposing environment values.
 
-### new:cache-clean
+### APP-189
 Only explicit `cache clean` without --dry-run MUST request removal through
 project cleanup, reporting actual removals and preserving active entries. It
 MUST return exit 0 on success, 2 for usage or configuration errors and 1 for
@@ -42,3 +44,21 @@ Test a local Go recipe, inspect doctor in both modes and exercise usage,
 planning, a cache becoming active after planning, cleanup and safe refusal
 of an unowned or linked location. Never broaden gc. Keep ordinary setup and
 version admission intact.
+
+Fail-first `go test ./packages/app/evals -run 'Test_APP_18[789]_' -count=1`
+reproduced all three gaps. Init omitted the build policy and accepted invalid
+settings (APP-187). Usage and dry-run returned U01 (APP-188). Explicit cleanup
+also returned U01, including when the project API reported an unsafe cache
+location with P01 (APP-189).
+
+`fireweed verify cache-command-and-recipe` passed in evals with fail-first
+JUnit results for APP-187 through APP-189 and B02/B03 budget warnings.
+
+The implementation can use `packages/app/internal/entry/setup.go` for local
+recipe metadata and configuration, `packages/app/internal/entry/entry.go` for
+parsing and dispatch, and a disposable cache command file in the same package.
+The public project build-policy and cache APIs already exist.
+## Provenance
+
+- evals 2026-12-27T05:03:23.250871178Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=519 failing=15 passing=504
+
