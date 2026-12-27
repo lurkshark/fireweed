@@ -9,7 +9,73 @@ permissions:
   contents: read
 
 jobs:
+  scope:
+    name: Select checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      full: ${{ steps.files.outputs.full }}
+    steps:
+      - uses: actions/checkout@v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for files that need the full checks
+        id: files
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          full=false
+          if [[ "$EVENT_NAME" != pull_request ]]; then
+            full=true
+          else
+            # List both sides of a rename so moving code never looks like a docs edit.
+            git diff --name-only --no-renames -z "$PR_BASE_SHA...$PR_HEAD_SHA" > "$RUNNER_TEMP/files"
+            [[ -s "$RUNNER_TEMP/files" ]] || full=true
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                changes/*.md | docs/*.md | .fireweed/drills/*.md) ;;
+                # Other Markdown can be embedded in the binary or read by evals.
+                */*) full=true; printf 'Full checks needed for %q\n' "$file" ;;
+                *.md) ;;
+                *) full=true; printf 'Full checks needed for %q\n' "$file" ;;
+              esac
+            done < "$RUNNER_TEMP/files"
+          fi
+          echo "full=$full" | tee -a "$GITHUB_OUTPUT"
+
+  docs:
+    name: Docs and change files
+    needs: scope
+    if: needs.scope.outputs.full == 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GOCACHE: /tmp/fireweed-rebuild-cache
+    steps:
+      # The default merge checkout also catches queue conflicts with the base.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: make build
+      - run: bin/fireweed check
+      - name: Check PR history
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bin/fireweed check-commits "${PR_BASE_SHA}..${PR_HEAD_SHA}"
+
   check:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -40,7 +106,8 @@ jobs:
 
   fireweed-ci:
     name: Fireweed CI
-    if: github.event_name == 'pull_request'
+    needs: scope
+    if: github.event_name == 'pull_request' && needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
@@ -92,6 +159,8 @@ jobs:
         run: bin/fireweed ci "${PR_BASE_SHA}..HEAD"
 
   package:
+    needs: scope
+    if: needs.scope.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
