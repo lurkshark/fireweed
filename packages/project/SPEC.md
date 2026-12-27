@@ -388,6 +388,26 @@ only removed entries. It MUST refuse symlink escapes and unowned locations
 with P01 without deleting their contents. It MUST preserve source, logs,
 attempt refs and unrelated or active entries.
 
+### PRJ-100
+Decisions MUST select entries by module and optional spec ID or originating
+slug, returning shared choices once with all linked IDs. It MUST include
+unscoped legacy entries separately on ID lookup without guessing their scope
+and return U02 for unknown selectors.
+
+### PRJ-101
+Decisions MUST use current inline entries as retained choices and archived
+additions and Removed decisions for history. It MUST link an attributed
+choice to its originating change and Provenance and identify superseded
+entries and their retiring change separately. It MUST preserve unattributed
+legacy text with unknown origin.
+
+### PRJ-102
+Check MUST reject malformed @spec markers and missing or foreign requirement
+references in current Decisions or proposed additions with C07 naming the
+document and reference. It MUST resolve proposed links against the change
+projection, including local Added handles. It MUST allow historical
+references to subsequently removed IDs in archived entries.
+
 ## Decisions
 
 [0126-spec-history-query] History reads the project's current archive files, as the archive-backed show

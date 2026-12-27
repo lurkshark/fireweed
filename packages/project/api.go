@@ -12,6 +12,8 @@ type Snapshot = model.Snapshot
 type Module = model.Module
 type Change = model.Change
 type SpecHistoryEntry = model.SpecHistoryEntry
+type DecisionEntry = model.DecisionEntry
+type DecisionScope = model.DecisionScope
 type ConditionalCase = model.ConditionalCase
 type StaleSpec = model.StaleSpec
 type Diagnostic = model.Diagnostic
@@ -27,6 +29,9 @@ const (
 	PromptFile   = model.PromptFile
 	PromptBoth   = model.PromptBoth
 	PromptNone   = model.PromptNone
+
+	DecisionScoped   = model.DecisionScoped
+	DecisionUnscoped = model.DecisionUnscoped
 )
 
 func Load(root string) (Snapshot, error) { return fixture.Load(root) }
@@ -98,4 +103,10 @@ func ConditionalCases(root, through string, implementation bool) ([]ConditionalC
 
 func SpecHistory(root, module, id string) ([]SpecHistoryEntry, error) {
 	return history.SpecHistory(root, module, id)
+}
+
+// Decisions returns a module's retained and historical choices. An empty id or
+// origin leaves that selector unrestricted. ID lookups also include unscoped choices.
+func Decisions(root, module, id, origin string) ([]DecisionEntry, error) {
+	return history.Decisions(root, module, id, origin)
 }

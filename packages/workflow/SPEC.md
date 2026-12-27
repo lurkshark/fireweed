@@ -33,7 +33,12 @@ Done MUST require full verification to succeed before committing a phase transit
 Successful impl Done MUST apply Added, Modified and Removed spec edits to the module's SPEC.md.
 
 ### FLOW-005
-Context MUST include the change, projected spec, interface contents, SYSTEM and matching playbook. It MUST list other relevant files by path and size, or include their contents when full is requested.
+Context MUST include the change, all projected Specs, interface contents,
+SYSTEM and matching playbook. Compact context MUST include active Decisions
+linked to affected IDs, shared matches and all unscoped entries, with a path
+to the complete retained record, plus paths and sizes for other relevant
+files. Full context MUST include all retained Decisions and the contents of
+the other relevant regular files.
 
 ### FLOW-006
 Start MUST include the approved projected project snapshot in its returned State.
@@ -732,6 +737,13 @@ Status MUST list pending deferred and due declarations separately, naming
 module, requirement, testcase, declaring change, prerequisite and reason. It
 MUST distinguish activation from evidence of execution without assuming a
 pass from an archive move.
+
+### FLOW-172
+For compact Context the affected set MUST include Added, Modified, Removed,
+fixes and eval_fix IDs of the held change. If the set is empty or the change
+regenerates the module, Context MUST include all retained choices. It MUST
+include a shared match only once and keep superseded history out of the
+active list.
 
 ## Decisions
 

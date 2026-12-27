@@ -439,6 +439,13 @@ expansion or a copied cache. Reconstruction MUST keep the ordinary build
 cache out of drill inputs. With no build policy existing environment and
 wrapper behavior MUST remain unchanged.
 
+### RUN-096
+Drill MUST supply all retained inline Decisions, including shared @spec
+entries and unscoped legacy choices, in the reconstruction prompt and target
+SPEC.md even when automatic context is compact. It MUST keep retired
+entries, changes and discarded target implementation out of those
+reconstruction inputs.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are

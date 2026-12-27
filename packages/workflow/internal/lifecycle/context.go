@@ -6,20 +6,38 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
 	"github.com/lurkshark/fireweed/packages/project"
 )
 
 func Context(root, selector string, full bool) (string, error) {
-	state, _, err := loadHeld(root, selector)
+	state, held, err := loadHeld(root, selector)
 	if err != nil {
 		return "", err
 	}
 	root = state.Snapshot.Root
-	module := moduleNamed(state.Snapshot, state.Change.Module)
-	spec, err := contracts.RenderDocument(module.Document)
+	changeScope := state.Change
+	if !full {
+		approved, err := held.approvedDocument()
+		if err != nil {
+			return "", err
+		}
+		changeScope, err = parseChange(state.Change, approved)
+		if err != nil {
+			return "", coded("P02", held.Path, err)
+		}
+	}
+	module := moduleNamed(state.Snapshot, changeScope.Module)
+	doc := module.Document
+	if !full {
+		doc.Body = compactDecisions(doc, changeScope)
+	}
+	spec, err := contracts.RenderDocument(doc)
 	if err != nil {
 		return "", err
 	}
@@ -69,6 +87,9 @@ func Context(root, selector string, full bool) (string, error) {
 		fmt.Fprintf(&body, "This reviewed correction is for %s. Edit only `%s` and the editable change sections. Verify on the pre-implementation baseline.\n", scope.ID, scope.Path)
 	}
 	body.WriteString("\n# Other relevant files\n")
+	if !full {
+		fmt.Fprintf(&body, "\nSee `%s` for the complete retained Decisions.\n\n", path.Join(module.Dir, "SPEC.md"))
+	}
 	for _, file := range other {
 		fmt.Fprintf(&body, "- %s (%d bytes)\n", file.path, file.size)
 		if full && file.regular {
@@ -80,6 +101,65 @@ func Context(root, selector string, full bool) (string, error) {
 		}
 	}
 	return body.String(), nil
+}
+
+func compactDecisions(doc contracts.Document, change project.Change) string {
+	fields := change.Document.Frontmatter
+	regenerate, _ := fields["regenerate"].(bool)
+	affected := itemIDs(slices.Concat(change.Added, change.Modified, change.Removed))
+	affected = append(affected, stringsOf(fields["fixes"])...)
+	affected = append(affected, stringsOf(fields["eval_fix"])...)
+	decisions, found := contracts.Section(doc.Body, "Decisions")
+	if !found || regenerate || len(affected) == 0 {
+		return doc.Body
+	}
+
+	// The approved projection contains the inline retained record. Read its
+	// entries directly so compact Context does not depend on the live archive.
+	var selected []string
+	var entry []string
+	flush := func() {
+		if len(entry) != 0 && contextDecisionMatches(entry[0], affected) {
+			selected = append(selected, strings.Join(entry, "\n"))
+		}
+		entry = entry[:0]
+	}
+	for _, line := range strings.Split(decisions, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if trimmed == "" || strings.HasPrefix(trimmed, "- ") {
+			flush()
+		}
+		if trimmed != "" {
+			entry = append(entry, line)
+		}
+	}
+	flush()
+	return contracts.ReplaceSection(doc.Body, "Decisions", "\n"+strings.Join(selected, "\n\n")+"\n\n")
+}
+
+var (
+	contextDecisionAttribution = regexp.MustCompile(`^(?:\[[0-9]{4,}-[a-z0-9-]+\]|[a-z0-9-]+:)[ \t]+`)
+	contextDecisionID          = regexp.MustCompile(`^(?:[A-Z0-9]+-[0-9]+|new:[a-z0-9-]+)$`)
+)
+
+func contextDecisionMatches(firstLine string, affected []string) bool {
+	line := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(firstLine), "- "))
+	attribution := contextDecisionAttribution.FindString(line)
+	line = strings.TrimSpace(strings.TrimPrefix(line, attribution))
+	marker, opened := strings.CutPrefix(line, "@spec(")
+	links, suffix, closed := strings.Cut(marker, ")")
+	if !opened || !closed || (suffix != "" && strings.TrimLeftFunc(suffix, unicode.IsSpace) == suffix) {
+		return true
+	}
+	matched := false
+	for _, id := range strings.Split(links, ",") {
+		id = strings.TrimSpace(id)
+		if !contextDecisionID.MatchString(id) {
+			return true
+		}
+		matched = matched || slices.Contains(affected, id)
+	}
+	return matched
 }
 
 type contextFile struct {
