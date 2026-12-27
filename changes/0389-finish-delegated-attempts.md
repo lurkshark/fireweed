@@ -2,7 +2,7 @@
 bases:
     FLOW-051: 8af47930
 module: workflow
-phase: audit
+phase: impl
 run: 20261227T233519-1501b2470040eecd16d09d4b
 ---
 
@@ -90,7 +90,11 @@ Admission, settlement, cancellation and provenance can be implemented under
 
 Controller `fireweed verify finish-delegated-attempts` confirmed fail-first
 evidence for FLOW-051 and FLOW-179 through FLOW-182.
+## Audit
+
+No findings; checked FLOW-051, FLOW-179, FLOW-180, FLOW-181, FLOW-182
 ## Provenance
 
 - evals 2026-12-27T23:51:42.166517442Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=419 failing=30 passing=389
+- audit 2026-12-27T23:52:01.33941934Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
