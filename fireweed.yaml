@@ -38,33 +38,9 @@ agent:
         codex-gpt-6-2-sol-high: >-
             codex exec --ephemeral --ignore-user-config -m gpt-6.2-sol
             -c 'model_reasoning_effort="high"' -s workspace-write - < {prompt_file}
-        codex-gpt-6-2-astra-medium: >-
-            codex exec --ephemeral --ignore-user-config -m gpt-6.2-astra
-            -c 'model_reasoning_effort="medium"' -s workspace-write - < {prompt_file}
-        codex-gpt-6-1-sol-high:
-            - codex
-            - exec
-            - --ephemeral
-            - --ignore-user-config
-            - -m
-            - gpt-6.1-sol
-            - -c
-            - model_reasoning_effort="high"
-            - -s
-            - workspace-write
-            - '{prompt}'
-        codex-gpt-6-astra-medium:
-            - codex
-            - exec
-            - --ephemeral
-            - --ignore-user-config
-            - -m
-            - gpt-6-astra
-            - -c
-            - model_reasoning_effort="medium"
-            - -s
-            - workspace-write
-            - '{prompt}'
+        codex-gpt-6-3-astra-high: >-
+            codex exec --ephemeral --ignore-user-config -m gpt-6.3-astra
+            -c 'model_reasoning_effort="high"' -s workspace-write - < {prompt_file}
         opencode-deepseek-v4-1-flash-high:
             - ./scripts/opencode
             - --standalone
@@ -86,7 +62,7 @@ agent:
 audit:
     enabled: true
     max_rounds: 2
-    agent: codex-gpt-6-2-astra-medium
+    agent: codex-gpt-6-3-astra-high
 authoring:
     max_unapproved: 10
 attempts: 2
