@@ -33,12 +33,26 @@ type GCResult = model.GCResult
 type ReserveInvocationRequest = model.ReserveInvocationRequest
 type InvocationRecord = model.InvocationRecord
 type InvocationStatus = model.InvocationStatus
+type InvocationHostReport = model.InvocationHostReport
+type FinishInvocationRequest = model.FinishInvocationRequest
+type FinishInvocationResult = model.FinishInvocationResult
+type InvocationDisposition = model.InvocationDisposition
+type InvocationRecoveryAction = model.InvocationRecoveryAction
 
 const (
-	InvocationPending   = model.InvocationPending
-	InvocationCancelled = model.InvocationCancelled
-	InvocationExpired   = model.InvocationExpired
-	InvocationConsumed  = model.InvocationConsumed
+	InvocationPending            = model.InvocationPending
+	InvocationCancelled          = model.InvocationCancelled
+	InvocationExpired            = model.InvocationExpired
+	InvocationConsumed           = model.InvocationConsumed
+	InvocationCompleting         = model.InvocationCompleting
+	InvocationInterrupted        = model.InvocationInterrupted
+	InvocationAdvanced           = model.InvocationAdvanced
+	InvocationBlocked            = model.InvocationBlocked
+	InvocationVerificationFailed = model.InvocationVerificationFailed
+	InvocationHostFailed         = model.InvocationHostFailed
+	InvocationInspect            = model.InvocationInspect
+	InvocationCancel             = model.InvocationCancel
+	InvocationReserve            = model.InvocationReserve
 )
 
 func Start(root, change string) (State, error) { return lifecycle.Start(root, change) }
@@ -65,7 +79,12 @@ func Invocation(root, id string) (InvocationRecord, bool, error) {
 	return lifecycle.Invocation(root, id)
 }
 
-// CancelInvocation invalidates the named pending invocation.
+// FinishInvocation settles the delivery for a reservation.
+func FinishInvocation(ctx context.Context, request FinishInvocationRequest) (FinishInvocationResult, error) {
+	return lifecycle.FinishInvocation(ctx, request)
+}
+
+// CancelInvocation invalidates a pending invocation or resolves an interrupted completion.
 func CancelInvocation(root, id string) error {
 	return lifecycle.CancelInvocation(root, id)
 }

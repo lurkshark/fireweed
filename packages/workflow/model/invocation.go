@@ -1,6 +1,10 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/lurkshark/fireweed/packages/project"
+)
 
 // ReserveInvocationRequest identifies the held claim and its controller-approved dispatch.
 type ReserveInvocationRequest struct {
@@ -17,10 +21,12 @@ type ReserveInvocationRequest struct {
 type InvocationStatus string
 
 const (
-	InvocationPending   InvocationStatus = "pending"
-	InvocationCancelled InvocationStatus = "cancelled"
-	InvocationExpired   InvocationStatus = "expired"
-	InvocationConsumed  InvocationStatus = "consumed"
+	InvocationPending     InvocationStatus = "pending"
+	InvocationCancelled   InvocationStatus = "cancelled"
+	InvocationExpired     InvocationStatus = "expired"
+	InvocationConsumed    InvocationStatus = "consumed"
+	InvocationCompleting  InvocationStatus = "completing"
+	InvocationInterrupted InvocationStatus = "interrupted"
 )
 
 type InvocationRecord struct {
@@ -40,4 +46,53 @@ type InvocationRecord struct {
 	Deadline          time.Time
 	Remaining         time.Duration // Time left to use a pending invocation.
 	Status            InvocationStatus
+	Host              *InvocationHostReport   // Session facts reported by the host, when recorded.
+	Outcome           *FinishInvocationResult // Recorded workflow outcome, when settled.
+	RecoveryAction    InvocationRecoveryAction
+}
+
+// InvocationHostReport contains the host's account of the delivery.
+type InvocationHostReport struct {
+	Succeeded   bool
+	Session     string
+	Model       string
+	Termination string
+}
+
+// FinishInvocationRequest identifies the reservation and submits the host's outcome.
+type FinishInvocationRequest struct {
+	Root       string
+	ID         string
+	ClaimOID   string
+	Role       string
+	AgentAlias string
+	PromptID   string
+	Bin        string // Controller executable to supply to verification hooks.
+	Host       InvocationHostReport
+	AuditBody  string // Proposed Markdown change body for an audit. Only its Audit section may change.
+}
+
+type InvocationDisposition string
+
+const (
+	InvocationAdvanced           InvocationDisposition = "advanced"
+	InvocationBlocked            InvocationDisposition = "blocked"
+	InvocationVerificationFailed InvocationDisposition = "verification_failed"
+	InvocationHostFailed         InvocationDisposition = "host_failed"
+)
+
+type InvocationRecoveryAction string
+
+const (
+	InvocationInspect InvocationRecoveryAction = "inspect_invocation"
+	InvocationCancel  InvocationRecoveryAction = "cancel_invocation"
+	InvocationReserve InvocationRecoveryAction = "reserve_invocation"
+)
+
+// FinishInvocationResult carries the workflow outcome and any caller action.
+type FinishInvocationResult struct {
+	Result
+	Disposition    InvocationDisposition
+	RecoveryAction InvocationRecoveryAction
+	Failure        *project.Diagnostic // Diagnostic from the recorded completion, if it failed.
 }
