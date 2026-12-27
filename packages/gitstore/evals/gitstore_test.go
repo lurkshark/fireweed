@@ -529,6 +529,53 @@ printf '%s\n' "$FIREWEED_EVAL_ENV_OVERRIDE" "$FIREWEED_EVAL_ENV_INHERITED"
 	}
 }
 
+func Test_GIT_012_RunUnsetsChildEnvironment(t *testing.T) {
+	parent := map[string]string{
+		"FIREWEED_EVAL_ENV_REMOVE_KEEP": "inherited-value",
+		"FIREWEED_EVAL_ENV_OVERRIDE":    "parent-override",
+		"FIREWEED_EVAL_ENV_BLANK":       "parent-blank",
+		"FIREWEED_EVAL_ENV_REMOVE":      "parent-remove",
+		"FIREWEED_EVAL_ENV_CONFLICT":    "parent-conflict",
+	}
+	for key, value := range parent {
+		t.Setenv(key, value)
+	}
+
+	const script = `printf '%s:%s:%s\n' \
+  inherited "${FIREWEED_EVAL_ENV_REMOVE_KEEP+present}" "${FIREWEED_EVAL_ENV_REMOVE_KEEP-}" \
+  overridden "${FIREWEED_EVAL_ENV_OVERRIDE+present}" "${FIREWEED_EVAL_ENV_OVERRIDE-}" \
+  blank "${FIREWEED_EVAL_ENV_BLANK+present}" "${FIREWEED_EVAL_ENV_BLANK-}" \
+  removed "${FIREWEED_EVAL_ENV_REMOVE+present}" "${FIREWEED_EVAL_ENV_REMOVE-}" \
+  conflicting "${FIREWEED_EVAL_ENV_CONFLICT+present}" "${FIREWEED_EVAL_ENV_CONFLICT-}"
+`
+	result, err := gitstore.Run(context.Background(), gitstore.Request{
+		Args: []string{"/bin/sh", "-c", script},
+		Env: map[string]string{
+			"FIREWEED_EVAL_ENV_OVERRIDE": "child-override",
+			"FIREWEED_EVAL_ENV_BLANK":    "",
+			"FIREWEED_EVAL_ENV_CONFLICT": "child-conflict",
+		},
+		UnsetEnv: []string{"FIREWEED_EVAL_ENV_REMOVE", "FIREWEED_EVAL_ENV_CONFLICT"},
+		Timeout:  3 * time.Second,
+	})
+	if err != nil {
+		t.Errorf("Run: %v, stderr = %q", err, result.Stderr)
+	}
+	const want = "inherited:present:inherited-value\n" +
+		"overridden:present:child-override\n" +
+		"blank:present:\n" +
+		"removed::\n" +
+		"conflicting::\n"
+	if result.Stdout != want {
+		t.Errorf("child environment report = %q, want %q", result.Stdout, want)
+	}
+	for key, want := range parent {
+		if value, present := os.LookupEnv(key); !present || value != want {
+			t.Errorf("parent %s = %q (present: %t), want %q", key, value, present, want)
+		}
+	}
+}
+
 func Test_GIT_005_RunCancelWhileShellLaunchesChild(t *testing.T) {
 	const script = `#!/bin/bash
 printf 'captured stdout\n'

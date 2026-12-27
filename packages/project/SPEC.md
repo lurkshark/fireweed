@@ -361,6 +361,33 @@ prerequisite is applied or selected for implementation verification,
 irrespective of worker-reported availability. It MUST retire declarations
 for legitimately removed requirements without changing historical records.
 
+### PRJ-096
+ResolveBuildPolicy MUST accept an omitted build section with no overrides or
+cache, and otherwise resolve named tools, environment changes and an
+optional cache with a single safe key, variable name and nonnegative
+free-byte floor. It MUST reject malformed entries, path components, reserved
+FIREWEED_BIN or conflicting cache variable assignments with C01 naming the
+setting without values.
+
+### PRJ-097
+Acquisition MUST create a missing owned cache and return its absolute
+directory as the configured variable, reusing the same repository and key
+across compatible callers. It MUST isolate different keys and repositories.
+It MUST fail with actionable P01 before use when unavailable, not writable
+or below the configured free-space floor.
+
+### PRJ-098
+Usage and cleanup planning MUST report owned keys, locations, bytes and
+active use without mutation. Planning MUST identify only inactive owned
+entries as removable. A live acquisition from any linked worktree MUST
+protect its entry until released.
+
+### PRJ-099
+Explicit cleanup MUST recheck ownership and active use at removal and return
+only removed entries. It MUST refuse symlink escapes and unowned locations
+with P01 without deleting their contents. It MUST preserve source, logs,
+attempt refs and unrelated or active entries.
+
 ## Decisions
 
 [0126-spec-history-query] History reads the project's current archive files, as the archive-backed show
