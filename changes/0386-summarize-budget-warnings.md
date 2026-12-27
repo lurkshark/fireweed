@@ -1,5 +1,7 @@
 ---
 module: app
+phase: audit
+run: 20261227T081742-da20d78d1cbf0b0255296504
 ---
 
 ## Motivation
@@ -13,21 +15,21 @@ inspectable.
 
 ## Added
 
-### new:budget-first
+### APP-192
 Within one plain run invocation the CLI MUST display each new B01–B03
 warning at its first occurrence with code, measured module scope, spec ID
 where applicable, value and limit. It MUST surface new or changed values,
 thresholds and affected IDs before the next agent invocation or return,
 without suppressing errors.
 
-### new:budget-repeats
+### APP-193
 Plain run MUST summarize unchanged repetitions by warning identity with a
 repeat count and a path to retained details, including on early exit. It
 MUST announce resolution at the next comparable measurement and display
 recurrence as new. Unevaluated modules or different B01 module sets MUST NOT
 imply resolution.
 
-### new:budget-details
+### APP-194
 run --json MUST preserve every ordered verification record and warning from
 the runner, including repeats and failed runs, using diagnostics on failure
 with null data. Standalone commands MUST show their warnings independently
@@ -47,3 +49,18 @@ CUE-013 at 16, vary both limit and value, resolve a B03 after the stub grows
 and reintroduce it. Exercise a missing measurement and a final failure.
 Compare text counts with JSON and retained phase reports. Keep B04 and
 non-budget diagnostics outside deduplication.
+
+Fail-first: the APP-192 eval received no new warnings before the next launch
+or return. The APP-193 eval received no resolutions or repeat summaries on
+completion, verification failure or a usage stop. The APP-194 JSON eval
+received zero of eight runner verification records on both success and
+failure. The standalone warning checks passed on the baseline.
+
+Implementation can use the disposable CLI files
+`packages/app/internal/entry/lifecycle.go` for the runner observer,
+`packages/app/internal/entry/execution.go` for verification history, and
+`packages/app/internal/entry/entry.go` for output delivery. No stub is needed.
+## Provenance
+
+- evals 2026-12-27T08:31:03.972512801Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=549 failing=8 passing=541
+
