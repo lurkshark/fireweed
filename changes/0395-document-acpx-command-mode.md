@@ -18,15 +18,18 @@ doctor probes and prompt transport rules unchanged.
 
 ### new:acpx-command
 The next guide MUST include an argv example of acpx exec using
-{prompt_file}, explicit model and effort, unattended permission and
-authentication policy, and zero client prompt retries. It MUST explain
-the difference between a fresh invocation and transcript retention.
+{prompt_file}, explicit model, effort and adapter write mode, quiet output,
+unattended permission and authentication policy, and zero client prompt
+retries. It MUST explain the difference between a fresh invocation and
+transcript retention.
 
 ### new:acpx-boundaries
 The guide MUST explain how command status, partial logs and usage matching
 reach Fireweed and which protocol events remain opaque. It MUST distinguish
 client tool flags from an adapter sandbox and describe independent
-credentials and restricted audit inputs.
+credentials and restricted audit inputs. It MUST warn that a denied
+permission request can fail an invocation after its edits are complete and
+that raw JSON output can make the doctor reply check pass without a reply.
 
 ## Modified
 
@@ -45,9 +48,9 @@ preinstalled, version-pinned executables and illustrative option IDs.
       commands:
         external: [acpx, --agent, codex-acp, --auth-policy, fail,
           --deny-all, --non-interactive-permissions, fail, --no-fs,
-          --no-terminal, --prompt-retries, "0", --format, json,
-          --model, gpt-5.4, exec, --config-option, reasoning_effort=high,
-          --file, "{prompt_file}"]
+          --no-terminal, --prompt-retries, "0", --format, quiet,
+          --model, gpt-5.4, exec, --config-option, mode=workspace-write,
+          --config-option, reasoning_effort=high, --file, "{prompt_file}"]
 
 Parse sample YAML and inspect argv without launching a real client.
 Keep the alias off agent.stdin. Review local and project acpx policy,
@@ -58,10 +61,22 @@ with a wrapper confining reads. An adapter can still use native tools.
 documents temporary exec records, file input and exits 0 success,
 1 agent/protocol/runtime, 2 usage, 3 timeout, 4 missing session,
 5 permission denial and 130 interruption. Fireweed sees child status
-and appends stdout/stderr to local logs. JSON from the child is still
+and appends stdout/stderr to local logs. JSON from the child would still be
 opaque. Exit 3 alone is not a Fireweed usage stop. RUN-008 uses configured
 final-line patterns. Keep logs private. A subprocess cannot guarantee
 the provider discarded a transcript.
+
+A trial of acpx 0.27.4 with a fake local agent showed two effects. JSON
+output echoes the prompt, so FIREWEED_DOCTOR_OK appeared with exit 0 even
+though the agent sent no text. Quiet output did not contain it. With
+--deny-all, one denied request returned exit 5 after the agent had finished
+its edit, which Next treats as an invocation failure under RUN-015.
+
+The mode option and workspace-write value are specific to codex-acp and are
+described in its [permissions guide](https://github.com/agentclientprotocol/codex-acp/blob/main/docs/permissions.md).
+In that mode Codex can still ask the client for approval. Its agent mode
+sends requests to an automatic reviewer, which may approve more than
+--deny-all would. Leave that choice to the user.
 
 Native ACP is deferred under #48. This change covers command-mode
 documentation only. Record any gaps in capability negotiation, event

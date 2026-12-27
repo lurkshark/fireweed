@@ -17,12 +17,19 @@ mode, prompt bytes, expiry and permitted operations in the envelope.
 
 ## Added
 
+### new:host-approval
+RequestHost MUST reject a change absent from both the local and shared base
+with P01, satisfying IsApprovalRequired, before reserving an invocation or
+creating a payload. It MUST likewise refuse challenge review and pending
+corrections or replays with P01 naming the supported path.
+
 ### new:host-capabilities
 RequestHost MUST require explicit host support for fresh history,
-workspace confinement, cancellation and required model and effort before
-delivering a worker prompt. It MUST refuse disabled delegation, missing
-guarantees or unsupported execution policies with a named remedy and no
-dispatch. It MUST distinguish host declarations from checked facts.
+cancellation and any required model and effort before delivering a worker
+prompt. It MUST refuse disabled delegation, missing required support or
+unsupported execution policies with a named remedy and no dispatch. It MUST
+report host declarations, including whether workers are confined to the
+workspace, separately from checked facts.
 
 ### new:host-worker-input
 A worker payload MUST contain the approved evals or impl context and
@@ -47,13 +54,17 @@ redeliver a cancelled or settled payload without disturbing worker edits.
 
 Use a fake host and a 2 MiB multiline prompt including quotes and Unicode.
 Read only the role payload into a fresh session. Check that host policy
-comes from the approved snapshot and require base approval as in RUN-012.
-No host override of an unapproved change is part of this milestone. Keep control IDs and
-completion authority with the coordinator. Demonstrate unavailable effort
-and a host that offers instructions but cannot enforce confinement.
+comes from the approved snapshot. Start only warns about an unapproved
+change, so commit one on a feature branch, start it and check that the
+request is refused. No host override of an unapproved change is part of this
+milestone. Keep control IDs and completion authority with the coordinator.
+Demonstrate unavailable effort. Accept a worker host that cannot enforce
+confinement and report that. Subagents sharing a cloud container often
+cannot, and the design leaves worker sandboxing to the user, with zone checks
+as the enforcement. Restricted audit input is a separate, enforced
+requirement in delegate-restricted-audits.
 For this milestone refuse hosted workers requiring agent.wrap or an
 explicit build environment or cache the host path cannot enforce. Hooks
-and the command auditor still use their approved policy. Exclude drills,
-challenge review and pending correction/replay from host dispatch. Stop
-at owner review and direct those cases to the existing supported path.
+and the command auditor still use their approved policy. Drills have no
+host request. Stop at owner review.
 Unselected Next and Run must not invoke a worker over a live handoff.

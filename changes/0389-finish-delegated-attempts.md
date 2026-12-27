@@ -13,6 +13,7 @@ coordinator loses the response after a phase commit.
 
 Expose FinishInvocation for the reservation from bind-delegated-invocations
 and return the ordinary Result plus disposition and recovery action.
+Extend CancelInvocation to resolve an interrupted completion.
 Record the verified transition separately from the host's reported session,
 model and termination. Allow a restricted Audit submission for an audit ID.
 
@@ -35,8 +36,15 @@ committing an advance. A reported host failure MUST NOT authorize Done.
 Duplicate or concurrent completion MUST produce at most one transition and
 one verification charge. Invocation MUST recover a recorded result after
 response loss. An interrupted completion with uncertain effects MUST stop
-for owner reconciliation with evidence and remaining allowance intact,
-without repeating hooks or a commit automatically.
+until CancelInvocation resolves it, with evidence and remaining allowance
+intact, without repeating hooks or a commit automatically.
+
+### new:invocation-resolution
+For an interrupted completion with no completion still running,
+CancelInvocation MUST record the transition as the result when its phase
+commit exists. Otherwise it MUST invalidate the ID and retain the claim,
+edits and evidence. It MUST charge an attempt only when a verification
+outcome was recorded.
 
 ## Modified
 
@@ -45,8 +53,8 @@ Each successful Done MUST append one provenance line containing phase,
 date, manual or configured agent, version, playbook hash and result counts.
 For delegated work it MUST identify the configured alias and host delivery
 without treating reported session facts as verified. It MUST preserve
-existing nonblank provenance lines in order, allowing normalization of
-blank separators.
+existing nonblank provenance lines unchanged and in order, allowing
+normalization of blank separators.
 
 ## Removed
 
@@ -63,6 +71,9 @@ change a frozen eval, substitute a playbook, change HEAD, and edit allowed
 production code during verification. Check the existing P02 ownership,
 P03 input and P09 audit diagnostics. Preserve review blocks, Questions,
 reports and phase history. Treat an in-flight completion as exclusive
-against cancellation. Keep the original manual path when no reservation
+against cancellation. An interrupted completion is one whose process has
+ended without a recorded result. Kill the process during a hook and again
+after the phase commit, then cancel each and continue with a new request
+or the recorded result. Keep the original manual path when no reservation
 is outstanding. Reject any second invocation ID for an unsettled result.
 Exercise a lost response both before and after the final claim release.

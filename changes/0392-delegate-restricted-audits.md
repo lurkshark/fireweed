@@ -19,9 +19,16 @@ the Audit section alone and never a replacement change file.
 ### new:verdict-only-input
 Hosted audit MUST require fresh history and enforced absence of tools
 and filesystem access before delivery. Its self-contained payload MUST
-include only the change, projected target spec, target evals and selected
-audit playbook with pass and reconsideration scopes. It MUST refuse
-escaping links or an oversized payload before dispatch.
+include only the change, projected target spec, target evals, selected audit
+playbook with pass and reconsideration scopes, and reply instructions. It
+MUST refuse escaping links or an oversized payload before dispatch.
+
+### new:verdict-only-instructions
+Reply instructions MUST tell the auditor to return the Audit section as its
+reply, taking precedence over embedded or custom playbook text that asks for
+a file edit. On a retry they MUST include the latest audit submission failure
+and, for missing explanations, the finding identities and example required by
+RUN-083. They MUST NOT include worker context.
 
 ### new:verdict-only-output
 CompleteHost MUST accept only a single Audit section for the outstanding
@@ -53,7 +60,10 @@ Test both paths using the same fixture through evals, a finding, a
 correction, scoped re-audit and implementation. In verdict mode include
 all permitted eval bodies even for compact workers. No tool can open an
 inventory. Test a shared-workspace host with read access, a symlink to
-implementation, invalid Markdown and repeated session identity. In
+implementation, invalid Markdown and repeated session identity. Read the
+payload with the built-in playbook and with a project override. Return a
+finding without an explanation and check that the retry payload is enough to
+repair it. In
 command mode use a bounded fake auditor to inspect independent Git history,
 verify cleanup on failure and reject changes outside Audit. Audit edits
 pass through ApplyAuditEdit, AuditScope and P09. Preserve owner stops.

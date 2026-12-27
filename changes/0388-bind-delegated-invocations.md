@@ -37,6 +37,13 @@ abandonment MUST prevent a late completion even after reacquisition.
 Reissuing after invalidation MUST use a different ID and retain spent
 attempts for the same run.
 
+### new:invocation-allowance
+Spent attempts MUST persist across restart, release and reacquisition of
+the same run. When the owner clears a recorded block through Recover, a
+reviewed challenge or removal of its blocked reason, the held phase MUST
+open a new attempt allowance. Clearing a block MUST NOT change audit_rounds
+or reuse an earlier invocation ID.
+
 ## Modified
 
 ## Removed
@@ -49,6 +56,8 @@ Use temporary linked worktrees and public lifecycle calls. Race two
 coordinators, reopen from a new process, cancel, exercise an already
 expired deadline and release then reclaim the same base. Respect FLOW-084
 and FLOW-091. Never infer a new attempt budget from a missing prompt or
-a new worktree. Changes to allowed worker outputs are expected. Protect
+a new worktree. Exhaust an allowance, Block, Recover and reserve again under
+the same run ID. Then release and start without a block and confirm that the
+spent count remains. Changes to allowed worker outputs are expected. Protect
 the approved config, playbook, assigned obligations and frozen inputs.
 Keep invocation state out of tracked content and audit inputs.

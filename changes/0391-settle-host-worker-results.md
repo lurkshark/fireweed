@@ -1,4 +1,6 @@
 ---
+bases:
+    RUN-033: "44790561"
 module: runner
 ---
 
@@ -29,11 +31,20 @@ share its allowance across audit returns and restarts. Exhaustion MUST save
 and block through workflow with the retained attempt reference before
 further dispatch.
 
+### new:host-commits
+When a submission matching a pending evals or impl invocation finds worker
+commits on top of its phase base, CompleteHost MUST soft-reset to that base
+before verification or return, retaining working-tree and index work, and
+return the RUN-028 P05 warning. It MUST reject a HEAD that does not descend
+from the phase base without moving it.
+
 ### new:host-isolation
-A live host handoff MUST prevent Next and Run from launching another
-agent on that claim. After timeout or cancellation RequestHost MUST
-require a host report that the old session has stopped before replacing
-it. A settled or invalidated request MUST cease exposing the prompt.
+While a host invocation is pending or its completion was interrupted, Next
+and Run MUST refuse that claim with P01 identifying the invocation, without
+launching an agent. After a delivered request ends unsettled, including by
+timeout, cancellation, release or abandonment, RequestHost MUST require a
+host report that the old session has stopped before another dispatch to that
+checkout. A settled or invalidated request MUST cease exposing the prompt.
 
 ### new:host-stops
 Failure, cancellation, timeout and usage stop MUST remain distinguishable
@@ -44,6 +55,13 @@ attempts or reporting remote process termination as verified.
 
 ## Modified
 
+### RUN-033
+When the calling worktree already holds a queued step without a pending or
+interrupted host invocation, Next MUST resume that owned State using its
+approved snapshot without a fresh Start, retaining its run, phase, assigned
+IDs and work. Existing approval and unapproved-work bounds MUST remain
+enforced for starting another change.
+
 ## Removed
 
 ## Decisions
@@ -51,11 +69,17 @@ attempts or reporting remote process termination as verified.
 ## Notes
 
 Model the host with deterministic calls in separate processes. Reject reuse
-of a session on another attempt, an unknown ID, wrong worktree, stale HEAD
-and changed settings. Exercise failure then correction, cancellation then
+of a session on another attempt, an unknown ID, wrong worktree, unrelated
+HEAD and changed settings. Have a worker commit its edits, then complete
+successfully and with a failure. A late, mismatched or redelivered
+submission must not move HEAD, including after an interrupted completion
+that already made its phase commit. CancelHost passes an interrupted
+completion to CancelInvocation. Exercise failure then correction, cancellation then
 late success, two completions and a lost reply. Keep invocation failures
 separate from failed verifications. A usage stop yields control without a
 verification charge. Require host acknowledgement that old work stopped
-before replacing a cancelled or timed-out worker. Reuse RUN-043/044
+before replacing any unsettled worker. Release and start the same clean
+checkout, then request without that report. Exhaust attempts, Recover and
+confirm that the next request can dispatch. Reuse RUN-043/044
 failure detail, RUN-070 exhaustion and RUN-097 verification records.
 Block on an implementation challenge and preserve its worker alias.

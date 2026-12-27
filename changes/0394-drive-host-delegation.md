@@ -27,14 +27,16 @@ a lost final response.
 delegate complete MUST correlate the reported session and outcome with
 the supplied ID, accepting verdict text only for host audit. delegate
 audit MUST run one command audit only when selected. delegate cancel
-MUST invalidate the named delivery and explain what work remains.
+MUST invalidate the named delivery, or resolve its interrupted completion,
+and explain what work remains.
 
 ### new:delegate-output
-Plain and schema-1 results MUST distinguish reported session facts from
-verified outcomes, including claim, attempts, warnings and recovery action.
-Failures MUST have null JSON data and safe diagnostics. Exit codes MUST
-be 0 for success, 1 for failed checks or dispatch, 2 for invalid input
-or configuration and 3 for a clean time or usage stop.
+Success and clean stops MUST return schema-1 object data, and matching plain
+output, distinguishing reported session facts from verified outcomes and
+including claim, attempts, warnings and next action. Failures MUST have null
+JSON data and safe diagnostics directing the caller to delegate status. Exit
+codes MUST be 0 for success, 1 for failed checks or dispatch, 2 for invalid
+input or configuration and 3 for a clean time or usage stop.
 
 ## Modified
 
@@ -45,9 +47,9 @@ or configuration and 3 for a clean time or usage stop.
 ## Notes
 
 Use the guide-host-coordinators example and a fake host. Capabilities
-include fresh history, checkout confinement, tool denial, cancellation,
-available models and efforts, plus confirmation of prior termination
-when replacing a stopped session. Completion carries session, model,
+include fresh history, tool denial, cancellation, available models and
+efforts, reported checkout confinement, plus confirmation of prior
+termination when replacing a stopped session. Completion carries session, model,
 effort, outcome and optional Audit. Never read prompt or verdict from
 argv. Reject extra fields, conflicting repeated submissions and raw
 provider output. Return the saved result on exact redelivery.
@@ -56,6 +58,7 @@ Drive evals, findings, correction, re-audit and impl through separate CLI
 calls. Cover the command-audit variant, then a late verdict from another
 worktree, a failed hook, usage stop, interrupted completion and a missing
 capability. Inspect committed history and old archive readability. Confirm
-no duplicate verification and no implicit next, drill, doctor, release,
+that delegate status after a failed complete gives the remaining attempts and
+next action. Confirm no duplicate verification and no implicit next, drill, doctor, release,
 push or claim acquisition. Keep recovery for terminal status available by
 slug from the original worktree.
