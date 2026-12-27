@@ -402,6 +402,17 @@ MUST distinguish controller access, sandbox access and skipped checks.
 Go recipe instructions MUST show opt-in build.cache, tools and environment
 overrides and removals without enabling them by default.
 
+### AST-096
+The author-change playbook MUST show a timing or API example distinguishing
+an observable Spec with ID and eval, a durable @spec-linked Decision and a
+verification Note. It MUST explain shared links and explicit retirement
+through Removed decisions without dropping an obligation or its coverage.
+
+### AST-097
+Help MUST list decisions and its command page MUST show module lookup by
+spec ID and by origin, describing shared, unscoped and superseded results
+and how to inspect full context.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,
