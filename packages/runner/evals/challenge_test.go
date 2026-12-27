@@ -41,6 +41,11 @@ type challengeFixture struct {
 
 func newChallengeFixture(t *testing.T, goodImpl bool, reviewer, maxRounds string) challengeFixture {
 	t.Helper()
+	return newConfiguredChallengeFixture(t, goodImpl, reviewer, maxRounds, nil)
+}
+
+func newConfiguredChallengeFixture(t *testing.T, goodImpl bool, reviewer, maxRounds string, configure func(nextFixture)) challengeFixture {
+	t.Helper()
 	f := newNextFixture(t, true, true, "normal")
 	expected, proposed := "new", "wrong"
 	if goodImpl {
@@ -198,6 +203,9 @@ case "$(cat "$1/reply-mode")" in
   wait) exec sleep 8 ;;
 esac
 `)
+	if configure != nil {
+		configure(f)
+	}
 	nextCommit(t, f.root, "approve challenge fixture")
 	block, err := f.run(false)
 	if code, _, _ := contracts.ErrorCode(err); code != "P06" || block.State.Phase != "impl" || block.State.ClaimOID != "" {
