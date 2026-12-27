@@ -2,7 +2,7 @@
 bases:
     CHK-065: "470822e9"
 module: checks
-phase: impl
+phase: applied
 run: 20261226T040652-d4129ea1f00ce556599bb449
 ---
 
@@ -78,6 +78,7 @@ for the evals phase.
 
 - evals 2026-12-27T00:36:45.232113288Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=191 failing=16 passing=175
 - audit 2026-12-27T00:36:58.448639378Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-27T01:09:27.922221777Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1365 failing=0 passing=1365
 
 ## Audit
 

@@ -212,7 +212,10 @@ Doctor MUST resolve the worker and audit commands from the project configuration
 When the audit probe inherits the worker default, Doctor MUST probe that command for audit and emit a C15 warning identifying the shared-command blind spot.
 
 ### CHK-065
-Doctor MUST bound each agent probe by the request Timeout or three minutes when unset, and report C15 failures with the command and its final 20 output lines.
+Doctor MUST bound each agent probe by the request Timeout or three minutes
+when unset and report C15 failures with the command and final 20 output
+lines. It MUST redact nonempty configured build environment values from
+those diagnostics without changing the locally retained streams.
 
 ### CHK-066
 Doctor MUST classify a configured limit_patterns match in an agent probe's final 20 output lines as a C15 usage-limit diagnostic rather than an ordinary command failure.
@@ -321,6 +324,25 @@ and preserve ordinary failure and fail-first rules.
 Once due the check MUST require an executed pass for the declared case even
 when another referencing case passes. It MUST report a skip with C10 or a
 failure with E01, identifying both changes, original ID and testcase.
+
+### CHK-093
+Evaluate, Boundaries and Doctor setup MUST apply the supplied snapshot’s
+build policy to hook children, including overrides, removals and the shared
+cache variable. Each MUST protect the cache throughout use and release it on
+exit, cancellation or launch failure.
+
+### CHK-094
+With a managed cache Doctor MUST check configured tools, available space
+against the floor and actual controller write access before costly probes.
+It MUST report failures with C14 identifying the failed check and remedy
+without exposing environment values.
+
+### CHK-095
+With a managed cache and agent probes enabled Doctor MUST distinguish a worker
+write through the configured sandbox from controller access and fail a
+denied write with actionable C15. With NoAgent it MUST report sandbox access
+as untested without invoking the worker or wrapper. It MUST exclude the
+managed cache from the restricted audit probe.
 
 ## Decisions
 

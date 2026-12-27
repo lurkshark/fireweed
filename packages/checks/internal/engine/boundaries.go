@@ -92,7 +92,7 @@ func Boundaries(ctx context.Context, request model.BoundaryRequest) ([]project.D
 	var hookErrors []error
 	for _, hook := range commands {
 		values := map[string]string{"module": hook.module.Name, "module_dir": hook.module.Dir}
-		result, runErr := runHook(ctx, snapshot.Root, hook.command, values, request.Bin, request.Timeout)
+		result, runErr := runHook(ctx, snapshot, hook.command, values, request.Bin, request.Timeout)
 		if runErr != nil {
 			diagnostics = append(diagnostics, project.Diagnostic{Code: "X02", Message: "boundary hook: " + runErr.Error()})
 			hookErrors = append(hookErrors, fmt.Errorf("boundary hook: %w", runErr))
