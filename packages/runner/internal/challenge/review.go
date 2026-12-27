@@ -82,7 +82,7 @@ func Review(ctx context.Context, request model.ReviewChallengeRequest) (result m
 		return result, err
 	}
 	approved.Root = root
-	agent, err := invoke.AgentWithProfile(ctx, model.AgentRequest{
+	agent, err := invoke.RestrictedAgent(ctx, model.AgentRequest{
 		Snapshot: approved, Role: "reviewer", Prompt: prompt, Bin: request.Bin,
 		LogRoot: repo.Root, Run: run, Phase: "review",
 	}, profile)

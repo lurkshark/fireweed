@@ -42,6 +42,10 @@ func Run(ctx context.Context, request model.DrillRequest) (result model.DrillRes
 	if err != nil {
 		return result, err
 	}
+	build, err := project.ResolveBuildPolicy(snapshot.Config)
+	if err != nil {
+		return result, err
+	}
 	files, err := trackedFiles(ctx, repo.Root, repo.Head)
 	if err != nil {
 		return result, err
@@ -96,13 +100,13 @@ func Run(ctx context.Context, request model.DrillRequest) (result model.DrillRes
 	if err != nil {
 		return result, err
 	}
-	if err := setup(ctx, snapshot.Config, scratch, request.Bin, timeout); err != nil {
+	if err := setup(ctx, snapshot.Config, scratch, request.Bin, timeout, nil); err != nil {
 		return result, err
 	}
 	if err := deleteDisposable(snapshot, target, scratch); err != nil {
 		return result, err
 	}
-	if err := setup(ctx, snapshot.Config, input, request.Bin, timeout); err != nil {
+	if err := setup(ctx, snapshot.Config, input, request.Bin, timeout, invoke.RestrictedBuildRemovals(build)); err != nil {
 		return result, err
 	}
 	initial, err := inputFiles(input, exclude)
@@ -128,7 +132,7 @@ func Run(ctx context.Context, request model.DrillRequest) (result model.DrillRes
 			return result, context.Cause(ctx)
 		}
 		agentRequest.Attempt, agentRequest.Prompt = attempt, prompt+feedback
-		agent, agentErr := invoke.AgentWithProfile(ctx, agentRequest, profile)
+		agent, agentErr := invoke.RestrictedAgent(ctx, agentRequest, profile)
 		result.Steps = append(result.Steps, agent)
 		if file, readErr := workspace.Read(input, "DRILL_NOTES.md"); readErr == nil && file.Mode.IsRegular() {
 			notes = file.Data
@@ -272,7 +276,7 @@ func removeWorktree(root, scratch string) error {
 	return err
 }
 
-func setup(ctx context.Context, config map[string]any, root, bin string, timeout time.Duration) error {
+func setup(ctx context.Context, config map[string]any, root, bin string, timeout time.Duration, unsetEnv []string) error {
 	command := invoke.Mapping(config["hooks"])["setup"]
 	if command == nil {
 		return nil
@@ -282,7 +286,7 @@ func setup(ctx context.Context, config map[string]any, root, bin string, timeout
 		return fmt.Errorf("setup hook: %w", err)
 	}
 	process, err := gitstore.Run(ctx, gitstore.Request{
-		Args: args, Dir: root, Timeout: timeout, Env: map[string]string{"FIREWEED_BIN": bin},
+		Args: args, Dir: root, Timeout: timeout, Env: map[string]string{"FIREWEED_BIN": bin}, UnsetEnv: unsetEnv,
 	})
 	if err != nil {
 		return fmt.Errorf("setup hook: %w\n%s%s", err, process.Stdout, process.Stderr)

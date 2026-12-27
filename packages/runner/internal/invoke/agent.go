@@ -48,15 +48,16 @@ func Attempt(ctx context.Context, request model.AgentRequest) (AttemptResult, er
 			Kind:        model.OutcomeLaunchFailure,
 		}, err
 	}
-	return attemptWithProfile(ctx, request, profile)
+	return attemptWithProfile(ctx, request, profile, request.Role == "worker")
 }
 
-func AgentWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (model.AgentResult, error) {
-	attempt, err := attemptWithProfile(ctx, request, profile)
+// RestrictedAgent invokes a selected profile in an isolated input workspace.
+func RestrictedAgent(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (model.AgentResult, error) {
+	attempt, err := attemptWithProfile(ctx, request, profile, false)
 	return attempt.AgentResult, err
 }
 
-func attemptWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile) (result AttemptResult, err error) {
+func attemptWithProfile(ctx context.Context, request model.AgentRequest, profile project.AgentProfile, ordinaryWorker bool) (result AttemptResult, err error) {
 	result.Alias = profile.Alias
 	result.Kind = model.OutcomeLaunchFailure
 	result.Transport = profile.Transport
@@ -68,13 +69,42 @@ func attemptWithProfile(ctx context.Context, request model.AgentRequest, profile
 	if err != nil {
 		return result, err
 	}
+	config := request.Snapshot.Config
+	build, err := project.ResolveBuildPolicy(config)
+	if err != nil {
+		return result, err
+	}
+	command := gitstore.Request{Dir: request.Snapshot.Root, Env: map[string]string{"FIREWEED_BIN": request.Bin}}
+	var cachePath string
+	if ordinaryWorker {
+		command.UnsetEnv = buildRemovals(build)
+		for name, value := range build.Env {
+			if value != nil {
+				command.Env[name] = *value
+			}
+		}
+		if build.Cache != nil {
+			cacheEnv, release, acquireErr := project.AcquireBuildCache(request.Snapshot.Root, *build.Cache)
+			if acquireErr != nil {
+				return result, BuildCacheUnavailable{acquireErr}
+			}
+			defer func() {
+				if releaseErr := release(); releaseErr != nil {
+					err = policy.WithSecondary(err, releaseErr)
+				}
+			}()
+			cachePath = cacheEnv[build.Cache.Variable]
+			command.Env[build.Cache.Variable] = cachePath
+		}
+	} else {
+		command.UnsetEnv = RestrictedBuildRemovals(build)
+	}
 	defer func() {
 		if logErr := appendLog(path, &result.AgentResult); logErr != nil {
 			err = errors.Join(err, fmt.Errorf("write agent log: %w", logErr))
 		}
 	}()
 
-	config := request.Snapshot.Config
 	wrap, err := Strings(Mapping(config["agent"])["wrap"])
 	if err != nil {
 		return result, fmt.Errorf("agent.wrap: %w", err)
@@ -139,11 +169,14 @@ func attemptWithProfile(ctx context.Context, request model.AgentRequest, profile
 		return result, fmt.Errorf("limit_patterns: %w", err)
 	}
 
-	process, err := gitstore.Run(ctx, gitstore.Request{
-		Args: append(expand(wrap, strings.NewReplacer(tokens...)), args...),
-		Dir:  request.Snapshot.Root, Timeout: timeout,
-		Env: map[string]string{"FIREWEED_BIN": request.Bin}, Input: input,
-	})
+	if build.Cache != nil {
+		// Retain wrapper argument positions for restricted invocations, with
+		// an empty cache path so the wrapper can omit the mount.
+		tokens = append(tokens, "{build_cache}", cachePath)
+	}
+	command.Args = append(expand(wrap, strings.NewReplacer(tokens...)), args...)
+	command.Timeout, command.Input = timeout, input
+	process, err := gitstore.Run(ctx, command)
 	result.Stdout, result.Stderr, result.ExitCode = process.Stdout, process.Stderr, process.ExitCode
 	result.recordStatus(process.ExitCode, err, patterns)
 	if err != nil {
@@ -164,6 +197,32 @@ func attemptWithProfile(ctx context.Context, request model.AgentRequest, profile
 		return result, fmt.Errorf("%s agent %s: %w", request.Role, CommandName(profile.Command), err)
 	}
 	return result, nil
+}
+
+type BuildCacheUnavailable struct{ cause error }
+
+func (e BuildCacheUnavailable) Error() string {
+	return fmt.Sprintf("acquire build cache: %v. Restore a writable cache directory or free up space, then retry", e.cause)
+}
+
+func (e BuildCacheUnavailable) Unwrap() error { return e.cause }
+
+func RestrictedBuildRemovals(build project.BuildPolicy) []string {
+	unset := buildRemovals(build)
+	if build.Cache != nil {
+		unset = append(unset, build.Cache.Variable)
+	}
+	return unset
+}
+
+func buildRemovals(build project.BuildPolicy) []string {
+	var unset []string
+	for name, value := range build.Env {
+		if value == nil {
+			unset = append(unset, name)
+		}
+	}
+	return unset
 }
 
 func (result *AttemptResult) recordStatus(exitCode int, err error, patterns []string) {
