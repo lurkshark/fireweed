@@ -766,6 +766,24 @@ and pass. It MUST fail on unresolved obligations in a drained queue.
 coverage and ci MUST preserve the discovery or failure cause with both
 change slugs and requirement ID.
 
+### APP-187
+init with a local recipe MUST copy a valid optional build policy from
+recipe.yaml into fireweed.yaml, retaining null removals and explicit string
+values. It MUST refuse invalid policies with C01 and exit 2 before creating
+files and leave unconfigured projects opted out.
+
+### APP-188
+`cache` MUST report project cache usage and `cache clean --dry-run` MUST
+present the inactive owned cleanup plan without deletion. Text and schema-1
+results MUST identify keys, paths, bytes and activity, including empty or
+disabled state without exposing environment values.
+
+### APP-189
+Only explicit `cache clean` without --dry-run MUST request removal through
+project cleanup, reporting actual removals and preserving active entries. It
+MUST return exit 0 on success, 2 for usage or configuration errors and 1 for
+cleanup refusal with the underlying cause and null JSON failure data.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
