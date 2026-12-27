@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
+	"github.com/lurkshark/fireweed/packages/project"
 	"github.com/lurkshark/fireweed/packages/runner"
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
@@ -494,6 +495,15 @@ func Test_APP_194_RunJSONKeepsEveryRunnerVerification(t *testing.T) {
 			if (err != nil) != fail || len(want) != 8 || len(run.Outcomes) != len(budgetCLISteps) || warningCount != budgetWarningCount {
 				t.Fatalf("reference run returned %d records, %d outcomes, %d warnings, stop %q: %v", len(want), len(run.Outcomes), warningCount, run.Stop, err)
 			}
+			// Boundary warnings are carried by the step state, outside the
+			// verification record's budget diagnostics.
+			var wantBoundary []project.Diagnostic
+			for _, step := range run.Applied {
+				wantBoundary = append(wantBoundary, budgetBoundaryDiagnostics(step.State.Diagnostics)...)
+			}
+			if len(wantBoundary) < 2 || !wantBoundary[0].Warning || wantBoundary[0] != wantBoundary[1] {
+				t.Fatalf("reference run must return repeated X03 warnings: %+v", wantBoundary)
+			}
 
 			f := newBudgetCLIFixture(t, fail)
 			status, out, stderr := runNextCLI(t, bin, f.root, "run", "--json")
@@ -506,6 +516,9 @@ func Test_APP_194_RunJSONKeepsEveryRunnerVerification(t *testing.T) {
 					t.Fatalf("fixture failure lacks a cause code: %v", err)
 				}
 				assertFailedJSON(t, out, code)
+			}
+			if got := budgetBoundaryDiagnostics(migrateDiagnostics(t, out)); !slices.Equal(got, wantBoundary) {
+				t.Errorf("JSON X03 diagnostics = %+v, want %+v from the runner", got, wantBoundary)
 			}
 			data := executionJSON(t, out, fail)
 			got := budgetJSONRecords(t, data)
@@ -549,6 +562,16 @@ func Test_APP_194_RunJSONKeepsEveryRunnerVerification(t *testing.T) {
 			}
 		})
 	}
+}
+
+func budgetBoundaryDiagnostics(diagnostics []project.Diagnostic) []project.Diagnostic {
+	var boundary []project.Diagnostic
+	for _, d := range diagnostics {
+		if d.Code == "X03" {
+			boundary = append(boundary, d)
+		}
+	}
+	return boundary
 }
 
 // Accept the public field names or schema-1 snake case in an ordered record

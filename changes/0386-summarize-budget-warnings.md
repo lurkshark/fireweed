@@ -1,7 +1,7 @@
 ---
 audit_rounds: 1
 module: app
-phase: evals
+phase: audit
 run: 20261227T081742-da20d78d1cbf0b0255296504
 ---
 
@@ -57,6 +57,10 @@ completion, verification failure or a usage stop. The APP-194 JSON eval
 received zero of eight runner verification records on both success and
 failure. The standalone warning checks passed on the baseline.
 
+The APP-194 audit correction compares JSON X03 diagnostics against the
+runner's applied steps on both success and failure. The baseline preserved
+the successful run's warnings and omitted all three X03 warnings on failure.
+
 Implementation can use the disposable CLI files
 `packages/app/internal/entry/lifecycle.go` for the runner observer,
 `packages/app/internal/entry/execution.go` for verification history, and
@@ -65,6 +69,7 @@ Implementation can use the disposable CLI files
 
 - evals 2026-12-27T08:31:03.972512801Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=549 failing=8 passing=541
 - audit 2026-12-27T08:32:28.551378735Z agent=manual fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- evals 2026-12-27T08:39:36.877964166Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=549 failing=8 passing=541
 
 ## Audit
 
