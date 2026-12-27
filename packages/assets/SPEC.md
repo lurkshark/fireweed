@@ -393,6 +393,15 @@ declaration identifying a single JUnit case, ID, prerequisite slug and
 reason. They MUST explain separate coverage and fail-first for reachable
 behavior and mandatory execution when the prerequisite lands.
 
+### AST-094
+Help MUST list cache and CommandHelp for cache MUST document usage, dry-run
+planning, explicit cleanup, ownership and active-use protection. Doctor help
+MUST distinguish controller access, sandbox access and skipped checks.
+
+### AST-095
+Go recipe instructions MUST show opt-in build.cache, tools and environment
+overrides and removals without enabling them by default.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,
