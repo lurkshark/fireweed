@@ -61,6 +61,9 @@ func Status(root string) (model.StatusReport, error) {
 	if err != nil {
 		return result, err
 	}
+	if err := statusConditionalCases(root, queue, applied, &result); err != nil {
+		return result, err
+	}
 	dates := make(map[string]time.Time)
 	for _, module := range snapshot.Modules {
 		dates[module.Name], _ = drillDate(root, module.Name)
@@ -82,6 +85,51 @@ func Status(root string) (model.StatusReport, error) {
 		result.Diagnostics = append(result.Diagnostics, d)
 	}
 	return result, err
+}
+
+func statusConditionalCases(root string, queue []project.Change, applied []appliedChange, result *model.StatusReport) error {
+	declarations, err := project.ConditionalCases(root, "", false)
+	if err != nil {
+		return err
+	}
+	runs := make(map[string]string)
+	for _, change := range queue {
+		runs[change.Slug] = str(change.Document.Frontmatter["run"])
+		if _, declared := change.Document.Frontmatter["conditional_cases"]; !declared {
+			continue
+		}
+		projected, err := project.ConditionalCases(root, change.Path, false)
+		if err != nil {
+			return err
+		}
+		for _, declaration := range projected {
+			if declaration.Change == change.Slug {
+				declarations = append(declarations, declaration)
+			}
+		}
+	}
+	for _, entry := range applied {
+		runs[entry.change.Slug] = str(entry.change.Document.Frontmatter["run"])
+	}
+	for _, declaration := range declarations {
+		entry := model.ConditionalCaseStatus{ConditionalCase: declaration}
+		if declaration.Due {
+			entry.Evidence = retainedConditionalEvidence(root, runs[declaration.Requires], "impl", declaration)
+		}
+		if entry.Evidence == nil {
+			run := runs[declaration.Change]
+			entry.Evidence = retainedConditionalEvidence(root, run, "impl", declaration)
+			if entry.Evidence == nil {
+				entry.Evidence = retainedConditionalEvidence(root, run, "evals", declaration)
+			}
+		}
+		if declaration.Due {
+			result.DueCases = append(result.DueCases, entry)
+		} else {
+			result.DeferredCases = append(result.DeferredCases, entry)
+		}
+	}
+	return nil
 }
 
 func statusRecovery(repo gitstore.Repository, queue []project.Change, entries []model.StatusEntry) error {

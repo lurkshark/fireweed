@@ -110,16 +110,15 @@ func Recover(ctx context.Context, request model.RecoverRequest) (model.State, er
 	if err != nil {
 		return state, err
 	}
-	projection, err := recordSnapshot(state.Snapshot)
-	if err != nil {
-		return state, err
-	}
 	commit, target, err := recoveryTrees(root, repo.Head, identity, approved, saved, "recover: "+numberedName(identity))
 	if err != nil {
 		return state, err
 	}
-	held = claim{Worktree: root, Slug: identity.Slug, Path: identity.Path, Base: commit, Approved: approved,
-		Projection: projection, Recovery: &pendingRecovery{Attempt: request.Attempt, OID: oid, Original: repo.Head, Reason: request.Reason}}
+	held, err = restorationClaim(state, commit, approved)
+	if err != nil {
+		return state, err
+	}
+	held.Recovery = &pendingRecovery{Attempt: request.Attempt, OID: oid, Original: repo.Head, Reason: request.Reason}
 	claimOID, err = encodeClaim(root, held)
 	if err != nil {
 		return state, err

@@ -269,7 +269,12 @@ func publishReview(ctx context.Context, state model.State, doc contracts.Documen
 }
 
 func restorationClaim(state model.State, commit, approved string) (claim, error) {
+	declarations, err := project.ConditionalCases(state.Snapshot.Root, state.Change.Path, false)
+	if err != nil {
+		return claim{}, err
+	}
 	projection, err := recordSnapshot(state.Snapshot)
+	projection.ConditionalCases = declarations
 	return claim{Worktree: state.Snapshot.Root, Slug: state.Change.Slug, Path: state.Change.Path,
 		Base: commit, Approved: approved, Projection: projection}, err
 }

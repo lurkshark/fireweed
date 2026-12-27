@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -59,8 +60,9 @@ func readClaim(root string, r ref) (claim, error) {
 // YAML stores configuration and document values. JSON preserves the typed
 // module fields, including absent and empty zone lists.
 type snapshotRecord struct {
-	Config  string
-	Modules []moduleRecord
+	Config           string
+	Modules          []moduleRecord
+	ConditionalCases []project.ConditionalCase
 }
 
 type moduleRecord struct {
@@ -156,6 +158,38 @@ func (c claim) approvedDocument() (contracts.Document, error) {
 		return doc, coded("P02", c.Slug, fmt.Errorf("read approved change: %w", err))
 	}
 	return doc, nil
+}
+
+func (c claim) conditionalCases(root string) ([]project.ConditionalCase, error) {
+	if c.Projection.ConditionalCases != nil {
+		return c.Projection.ConditionalCases, nil
+	}
+	// Claims recorded before conditional cases were captured can reconstruct
+	// the registry from their committed phase base and approved change.
+	scratch, err := os.MkdirTemp("", "fireweed-projection-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(scratch)
+	err = tempIndex(root, c.Base, func(index map[string]string) error {
+		files, err := gitInput(root, nil, index, "ls-files", "-z", "--", "fireweed.yaml", "changes", ":(glob)**/SPEC.md")
+		if err != nil {
+			return err
+		}
+		_, err = gitInput(root, []byte(files), index, "checkout-index", "--prefix="+scratch+string(filepath.Separator), "-z", "--stdin")
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	file := disk(scratch, c.Path)
+	if err := os.Remove(file); err != nil && !os.IsNotExist(err) {
+		return nil, err
+	}
+	if err := writeFile(file, []byte(c.Approved)); err != nil {
+		return nil, err
+	}
+	return project.ConditionalCases(scratch, c.Path, false)
 }
 
 func ownedClaim(root string) (claim, string, error) {
@@ -493,8 +527,12 @@ func start(root, selector string, attempt int) (model.State, error) {
 		return state, err
 	}
 	approved := change.Document
+	declarations, err := project.ConditionalCases(root, change.Path, false)
+	if err != nil {
+		return state, err
+	}
 	if unstarted {
-		approved, err = assignIDs(root, change, &state.Snapshot)
+		approved, err = assignIDs(root, change, &state.Snapshot, declarations)
 		if err != nil {
 			return state, err
 		}
@@ -517,6 +555,7 @@ func start(root, selector string, attempt int) (model.State, error) {
 	if err != nil {
 		return state, err
 	}
+	projection.ConditionalCases = declarations
 	if held, oid, err := ownedClaim(root); err != nil {
 		return state, err
 	} else if oid != "" && held.Slug != change.Slug {
@@ -599,7 +638,7 @@ func initialPhase(change project.Change) string {
 
 var handle = regexp.MustCompile(`new:[a-z0-9-]+`)
 
-func assignIDs(root string, change project.Change, snapshot *project.Snapshot) (contracts.Document, error) {
+func assignIDs(root string, change project.Change, snapshot *project.Snapshot, declarations []project.ConditionalCase) (contracts.Document, error) {
 	doc := change.Document
 	if len(change.Added) == 0 {
 		return doc, nil
@@ -661,6 +700,15 @@ func assignIDs(root string, change project.Change, snapshot *project.Snapshot) (
 	for i, candidate := range snapshot.Modules {
 		if candidate.Name == change.Module {
 			snapshot.Modules[i].Document.Body = replace(candidate.Document.Body)
+		}
+	}
+	for i := range declarations {
+		declaration := &declarations[i]
+		if declaration.Change == change.Slug && declaration.Module == change.Module {
+			declaration.ID = replace(declaration.ID)
+			declaration.Classname = replace(declaration.Classname)
+			declaration.Name = replace(declaration.Name)
+			declaration.Reason = replace(declaration.Reason)
 		}
 	}
 	return doc, err

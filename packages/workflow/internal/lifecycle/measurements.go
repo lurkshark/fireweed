@@ -105,6 +105,27 @@ func reportPath(dir, module string) string {
 	return filepath.Join(dir, module+".json")
 }
 
+func retainedConditionalEvidence(root, run, phase string, declaration project.ConditionalCase) *checks.Case {
+	if run == "" {
+		return nil
+	}
+	file := reportPath(runPath(root, run, phase), declaration.Module)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var report checks.Report
+	if err := json.Unmarshal(data, &report); err != nil {
+		return nil
+	}
+	results, _ := checks.RequireConditionalCases(report, []project.ConditionalCase{declaration})
+	testcase := results[0].Case
+	if testcase.Result == "pass" || testcase.Result == "fail" {
+		return &testcase
+	}
+	return nil
+}
+
 func retainCosts(state model.State, costs []model.ModuleCost, diagnostics []project.Diagnostic) error {
 	snapshot := model.CostSnapshot{Run: state.Run, Phase: state.Phase, RecordedAt: time.Now().UTC(), Modules: costs, Diagnostics: diagnostics}
 	return writeJSON(filepath.Join(runPath(state.Snapshot.Root, state.Run, state.Phase), "costs.json"), snapshot)

@@ -69,7 +69,11 @@ func verify(ctx context.Context, request model.Request, state model.State, held 
 		submission.audit, err = auditSubmission(state, held)
 		return result, err
 	}
-	return verifyEvals(ctx, request, result)
+	declarations, err := held.conditionalCases(state.Snapshot.Root)
+	if err != nil {
+		return result, err
+	}
+	return verifyEvals(ctx, request, result, declarations)
 }
 
 func checkPhaseStillHeld(result *model.Result) error {
@@ -192,15 +196,26 @@ func changedIDs(change project.Change, specs []contracts.Item) []string {
 	return enforced
 }
 
-func verifyEvals(ctx context.Context, request model.Request, result model.Result) (model.Result, error) {
+func verifyEvals(ctx context.Context, request model.Request, result model.Result, declarations []project.ConditionalCase) (model.Result, error) {
 	state := result.State
 	snapshot := state.Snapshot
-	selected := []project.Module{moduleNamed(snapshot, state.Change.Module)}
+	target := state.Change.Module
+	selected := []project.Module{moduleNamed(snapshot, target)}
 	fullImpl := state.Phase == "impl" && !request.Quick
+	byModule := make(map[string][]project.ConditionalCase)
+	activating := make(map[string]bool)
+	for _, declaration := range declarations {
+		if state.Phase == "impl" && declaration.Requires == state.Change.Slug {
+			declaration.Due = true
+			activating[declaration.Module] = true
+		}
+		byModule[declaration.Module] = append(byModule[declaration.Module], declaration)
+	}
 	mode := str(snapshot.Config["verify_dependents"])
-	if fullImpl && mode != "none" {
+	if fullImpl {
 		for _, module := range snapshot.Modules {
-			if dependsOn(snapshot, module.Name, state.Change.Module, mode == "all") {
+			if module.Name != target && (activating[module.Name] ||
+				mode != "none" && dependsOn(snapshot, module.Name, target, mode == "all")) {
 				selected = append(selected, module)
 			}
 		}
@@ -208,7 +223,7 @@ func verifyEvals(ctx context.Context, request model.Request, result model.Result
 
 	result.Reports = make(map[string]checks.Report)
 	var verdict, executionErr error
-	for i, module := range selected {
+	for _, module := range selected {
 		report, err := checks.Evaluate(ctx, checks.HookRequest{
 			Snapshot: snapshot, Module: module.Name, Bin: request.Bin, Timeout: request.Timeout,
 		})
@@ -217,6 +232,9 @@ func verifyEvals(ctx context.Context, request model.Request, result model.Result
 			break
 		}
 		result.Reports[module.Name] = report
+		moduleDeclarations := byModule[module.Name]
+		cases, conditionalErr := checks.RequireConditionalCases(report, moduleDeclarations)
+		result.ConditionalCases = append(result.ConditionalCases, cases...)
 		cost, err := measure(snapshot, module, report)
 		if err != nil {
 			executionErr = err
@@ -233,11 +251,12 @@ func verifyEvals(ctx context.Context, request model.Request, result model.Result
 			executionErr = err
 			break
 		}
-		if i == 0 {
+		err = conditionalErr
+		if err == nil && (module.Name == target || len(moduleDeclarations) > 0) {
 			err = checks.RequireCoverage(report, specs)
 		}
 		if err == nil {
-			err = requirePhaseResult(state, report, specs, i == 0)
+			err = requirePhaseResult(state, report, specs, module.Name == target)
 		}
 		if verdict == nil {
 			verdict = err

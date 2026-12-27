@@ -99,7 +99,10 @@ Review-tagged specs MUST be excluded from fail-first requirements.
 During impl Verify MUST reject a failing current-module testcase that references a non-quarantined spec.
 
 ### FLOW-025
-Full impl Verify MUST use verify_dependents with a default of direct to select dependent modules.
+Full impl Verify MUST select dependents using verify_dependents, defaulting
+to direct. It MUST also evaluate each module with a conditional case due on
+the implementing change exactly once regardless of that setting, requiring
+the activated assertion to execute and pass before application.
 
 ### FLOW-026
 Full impl Verify MUST reject a failed enforced testcase from a selected dependent module.
@@ -716,6 +719,19 @@ verification starts but before the commit snapshot, Done MUST refuse unverified
 work with P03 and identify the changed path. It MUST retain the claim and
 edits for correction without advancing the phase. Controller-generated
 reports and prescribed transition edits MUST NOT invalidate verification.
+
+### FLOW-170
+Verify and Done MUST classify declared cases for evaluated modules using the
+approved projection, retaining the separate deferred results. They MUST
+enforce nondeferred coverage and fail-first for reachable behavior, and
+reject a deferral that leaves an enforced obligation without executed
+coverage.
+
+### FLOW-171
+Status MUST list pending deferred and due declarations separately, naming
+module, requirement, testcase, declaring change, prerequisite and reason. It
+MUST distinguish activation from evidence of execution without assuming a
+pass from an archive move.
 
 ## Decisions
 

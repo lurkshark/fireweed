@@ -753,6 +753,19 @@ and summarize executed, failed and skipped case counts by evaluated module
 in plain output. It MUST retain full result data in JSON and surface
 reported warnings in both modes.
 
+### APP-185
+coverage and ci MUST distinguish deferred cases, ordinary skips and executed
+passes in plain and schema-1 output, identifying deferred assertions by both
+changes, testcase, requirement and reason. status MUST expose the workflow
+declaration states separately from executed results.
+
+### APP-186
+ci MUST reconstruct active obligations from committed change documents
+without local attempt refs or reports and require each due case to execute
+and pass. It MUST fail on unresolved obligations in a drained queue.
+coverage and ci MUST preserve the discovery or failure cause with both
+change slugs and requirement ID.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
