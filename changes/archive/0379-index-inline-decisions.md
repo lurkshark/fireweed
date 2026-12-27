@@ -1,6 +1,6 @@
 ---
 module: project
-phase: impl
+phase: applied
 run: 20261227T051156-3f4bed176444d87852d6248a
 ---
 
@@ -65,6 +65,7 @@ during implementation.
 
 - evals 2026-12-27T05:17:14.007361242Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=415 failing=19 passing=396
 - audit 2026-12-27T05:17:25.423230223Z agent=codex fireweed=0.3.1 playbook=5fb8f9f7ea35163f3d00e4c9bbb023f8590c203523f3202a154d6722a37edd35 tests=0 failing=0 passing=0
+- impl 2026-12-27T05:44:06.286511632Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=1813 failing=0 passing=1813
 
 ## Audit
 

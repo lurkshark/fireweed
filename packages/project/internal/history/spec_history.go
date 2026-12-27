@@ -17,16 +17,11 @@ import (
 )
 
 func SpecHistory(root, module, id string) ([]model.SpecHistoryEntry, error) {
-	snapshot, err := fixture.Load(root)
+	selected, err := historyModule(root, module)
 	if err != nil {
 		return nil, err
 	}
-	index := slices.IndexFunc(snapshot.Modules, func(candidate model.Module) bool { return candidate.Name == module })
-	if index < 0 {
-		return nil, source.Failure("U02", module, fmt.Errorf("unknown module %q", module))
-	}
-	const archive = "changes/archive"
-	files, err := source.Files(root, archive)
+	files, err := source.Files(root, archiveDir)
 	if err != nil {
 		return nil, err
 	}
@@ -35,7 +30,7 @@ func SpecHistory(root, module, id string) ([]model.SpecHistoryEntry, error) {
 		if !strings.HasSuffix(file, ".md") {
 			continue
 		}
-		entry, err := readEntry(root, path.Join(archive, file), module, id)
+		entry, err := readEntry(root, path.Join(archiveDir, file), module, id)
 		if err != nil {
 			return nil, err
 		}
@@ -44,7 +39,7 @@ func SpecHistory(root, module, id string) ([]model.SpecHistoryEntry, error) {
 		}
 	}
 	if id != "" && len(entries) == 0 {
-		current, err := source.Items(snapshot.Modules[index].Document, "Specs")
+		current, err := source.Items(selected.Document, "Specs")
 		if err != nil {
 			return nil, err
 		}
@@ -67,15 +62,38 @@ func SpecHistory(root, module, id string) ([]model.SpecHistoryEntry, error) {
 	return entries, nil
 }
 
-func readEntry(root, file, module, id string) (model.SpecHistoryEntry, error) {
-	var entry model.SpecHistoryEntry
+const archiveDir = "changes/archive"
+
+func historyModule(root, name string) (model.Module, error) {
+	snapshot, err := fixture.Load(root)
+	if err != nil {
+		return model.Module{}, err
+	}
+	for _, module := range snapshot.Modules {
+		if module.Name == name {
+			return module, nil
+		}
+	}
+	return model.Module{}, source.Failure("U02", name, fmt.Errorf("unknown module %q", name))
+}
+
+func readArchiveDocument(root, file string) (contracts.Document, error) {
 	data, err := os.ReadFile(source.Path(root, file))
 	if err != nil {
-		return entry, source.FileError("C03", file, err)
+		return contracts.Document{}, source.FileError("C03", file, err)
 	}
 	doc, err := contracts.ParseDocument(string(data))
 	if err != nil {
-		return entry, source.FileError("C03", file, err)
+		return contracts.Document{}, source.FileError("C03", file, err)
+	}
+	return doc, nil
+}
+
+func readEntry(root, file, module, id string) (model.SpecHistoryEntry, error) {
+	var entry model.SpecHistoryEntry
+	doc, err := readArchiveDocument(root, file)
+	if err != nil {
+		return entry, err
 	}
 	archiveModule, _ := doc.Frontmatter["module"].(string)
 	ids := make(map[string]bool)

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
+	"github.com/lurkshark/fireweed/packages/project/internal/decisiontext"
 	"github.com/lurkshark/fireweed/packages/project/internal/fixture"
 	"github.com/lurkshark/fireweed/packages/project/model"
 )
@@ -45,6 +46,9 @@ func Check(root string) []model.Diagnostic {
 			check.validateItem(file, item)
 		}
 		decisions, _ := contracts.Section(module.Document.Body, "Decisions")
+		check.validateDecisionLinks(file, decisions, func(id string) bool {
+			return ownsID(module, id) && containsItem(p.items[i], id)
+		})
 		if count := len(strings.Fields(decisions)); count > limits["max_decision_words"].(int) {
 			check.warn("C19", file, fmt.Sprintf("module %s has %d words in Decisions (limit %d)", module.Name, count, limits["max_decision_words"]))
 		}
@@ -64,6 +68,14 @@ func Check(root string) []model.Diagnostic {
 		err := p.apply(change)
 		module := p.snapshot.Modules[index]
 		check.validateChangeTargets(change, module, p.items[index], err == nil)
+		var resolvesDecisionLink func(string) bool
+		if err == nil {
+			resolvesDecisionLink = func(id string) bool {
+				return hasProjectedTarget(change, module, p.items[index], id)
+			}
+		}
+		decisions, _ := contracts.Section(change.Document.Body, "Decisions")
+		check.validateDecisionLinks(change.Path, decisions, resolvesDecisionLink)
 		if err != nil {
 			// Base validation already reported each missing preceding item.
 			if code, _, _ := contracts.ErrorCode(err); code != "C08" {
@@ -223,6 +235,21 @@ func hasProjectedTarget(change model.Change, module model.Module, projected []co
 
 func containsItem(items []contracts.Item, id string) bool {
 	return slices.ContainsFunc(items, func(item contracts.Item) bool { return item.ID == id })
+}
+
+func (check *staticCheck) validateDecisionLinks(file, section string, resolves func(string) bool) {
+	for _, raw := range decisiontext.Entries(section) {
+		entry, err := decisiontext.Parse(raw)
+		if err != nil {
+			check.error("C07", file, fmt.Sprintf("%s Decisions: %v", file, err))
+			continue
+		}
+		for _, id := range entry.IDs {
+			if resolves != nil && !resolves(id) {
+				check.error("C07", file, fmt.Sprintf("%s Decisions reference %q is absent from the module's Specs", file, id))
+			}
+		}
+	}
 }
 
 func (check *staticCheck) validateRemovedContent(change model.Change) {
