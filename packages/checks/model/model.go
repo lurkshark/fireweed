@@ -24,6 +24,13 @@ type Report struct {
 	Stderr   string
 }
 
+// ConditionalCaseResult records the outcome of one declared assertion.
+type ConditionalCaseResult struct {
+	Declaration project.ConditionalCase
+	Case        Case // Original JUnit case, or the zero value if discovery failed.
+	Deferred    bool // The declaration is pending and the matching case skipped.
+}
+
 type HookRequest struct {
 	Snapshot project.Snapshot
 	Module   string

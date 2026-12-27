@@ -11,6 +11,7 @@ type Snapshot = model.Snapshot
 type Module = model.Module
 type Change = model.Change
 type SpecHistoryEntry = model.SpecHistoryEntry
+type ConditionalCase = model.ConditionalCase
 type StaleSpec = model.StaleSpec
 type Diagnostic = model.Diagnostic
 type AgentProfile = model.AgentProfile
@@ -57,6 +58,13 @@ func StampMissing(root, change string) error { return queue.StampMissing(root, c
 func StaleSpecs(root, change string) ([]StaleSpec, error) { return queue.StaleSpecs(root, change) }
 
 func Check(root string) []Diagnostic { return queue.Check(root) }
+
+// ConditionalCases lists obligations through a pending change selected as in Project.
+// An empty through selects the applied project. When implementation is true,
+// cases that require the selected pending change are also due.
+func ConditionalCases(root, through string, implementation bool) ([]ConditionalCase, error) {
+	return queue.ConditionalCases(root, through, implementation)
+}
 
 func SpecHistory(root, module, id string) ([]SpecHistoryEntry, error) {
 	return history.SpecHistory(root, module, id)

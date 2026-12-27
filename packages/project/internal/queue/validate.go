@@ -56,6 +56,7 @@ func Check(root string) []model.Diagnostic {
 		check.report(err)
 		return check.diagnostics
 	}
+	conditional := loadConditionalRegistry(root, changes)
 	for _, change := range changes {
 		check.validateChange(p, change)
 		index := p.modules[change.Module]
@@ -70,10 +71,15 @@ func Check(root string) []model.Diagnostic {
 			}
 			return check.diagnostics
 		}
+		conditional.add(change, p)
 		// Only the changed module can introduce an overlap in this projection.
 		if !slices.Equal(previous.Evals, module.Zones.Evals) || !slices.Equal(previous.Disposable, module.Zones.Disposable) {
 			check.zoneOverlap(change.Path, module)
 		}
+	}
+	conditional.validateLinks()
+	for _, err := range conditional.problems {
+		check.report(err)
 	}
 	check.repeatedSentences(p.items)
 	return check.diagnostics

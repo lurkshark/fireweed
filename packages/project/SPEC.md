@@ -340,6 +340,27 @@ registered alias strings with C01 naming the setting. For a selected stdin
 alias it MUST reject either prompt placeholder in the command or agent.wrap
 before launch, identifying the conflict with C01.
 
+### PRJ-093
+Check MUST accept a case declaration on an enforced Added, Modified or fixes
+ID of the declaring change, including a local Added handle. It MUST reject
+malformed records, duplicate module and testcase identities, or missing
+names, prerequisites or reasons with C07 naming the change and field. An
+empty string classname MUST be allowed.
+
+### PRJ-094
+Check MUST reject unknown prerequisite slugs and cycles including
+self-reference across pending and archived declarations with C07 identifying
+the changes. It MUST allow references to later pending changes without
+changing ordinary queue eligibility or module dependencies.
+
+### PRJ-095
+ConditionalCases MUST reconstruct declarations from current pending and
+archived change documents applicable to the requested projection, ignoring
+unrelated future declarations. It MUST mark an obligation due when its
+prerequisite is applied or selected for implementation verification,
+irrespective of worker-reported availability. It MUST retire declarations
+for legitimately removed requirements without changing historical records.
+
 ## Decisions
 
 [0126-spec-history-query] History reads the project's current archive files, as the archive-backed show
