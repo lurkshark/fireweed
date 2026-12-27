@@ -2,11 +2,13 @@ package entry
 
 import (
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/lurkshark/fireweed/packages/checks"
 	"github.com/lurkshark/fireweed/packages/contracts"
 	"github.com/lurkshark/fireweed/packages/project"
 	"github.com/lurkshark/fireweed/packages/runner"
@@ -212,7 +214,7 @@ func changeArgument(slug, path string) string {
 }
 
 func (c command) verifyCommand(root, selector string) response {
-	const action = "Correct the reported issue and run fireweed verify again."
+	action := "Correct the reported issue and run fireweed " + c.name + " again."
 	state, err := workflow.Current(root, selector)
 	switch {
 	case state.Snapshot.Config != nil:
@@ -239,18 +241,65 @@ func (c command) verifyCommand(root, selector string) response {
 		result := configuredOperationFailure(err, action)
 		// The workflow can return the same cause both as a diagnostic and
 		// as the command error. Retain the report without repeating it.
-		for _, d := range diagnostics {
+		for i, d := range diagnostics {
 			if !d.Warning && d.Code == result.diagnostics[0].Code && strings.Contains(err.Error(), d.Message) {
 				result.diagnostics = nil
+				if c.name == "done" {
+					diagnostics[i].Message += ". " + action
+				}
 				break
 			}
 		}
 		result.diagnostics = append(result.diagnostics, diagnostics...)
+		if c.name == "done" {
+			result.diagnostics = append(result.diagnostics, failedCaseDiagnostics(report.Reports)...)
+		}
 		return result
 	}
-	result := output(fmt.Sprintf("%s passed (%s).\n", c.name, report.State.Phase), report)
+	var plain strings.Builder
+	fmt.Fprintf(&plain, "%s passed (%s).\n", c.name, report.State.Phase)
+	if c.name == "done" {
+		writeCaseCounts(&plain, report.Reports)
+	}
+	result := output(plain.String(), report)
 	result.diagnostics = diagnostics
 	return result
+}
+
+func failedCaseDiagnostics(reports map[string]checks.Report) []project.Diagnostic {
+	var diagnostics []project.Diagnostic
+	for _, module := range slices.Sorted(maps.Keys(reports)) {
+		for _, testcase := range reports[module].Cases {
+			if testcase.Result != "fail" && testcase.Result != "error" {
+				continue
+			}
+			message := fmt.Sprintf("%s failed testcase %q", module, testcase.Name)
+			if len(testcase.IDs) > 0 {
+				message += " (" + strings.Join(testcase.IDs, ", ") + ")"
+			}
+			if testcase.Failure != "" {
+				message += "\n" + testcase.Failure
+			}
+			diagnostics = append(diagnostics, project.Diagnostic{Code: "E01", Message: message})
+		}
+	}
+	return diagnostics
+}
+
+func writeCaseCounts(plain *strings.Builder, reports map[string]checks.Report) {
+	for _, module := range slices.Sorted(maps.Keys(reports)) {
+		cases := reports[module].Cases
+		failed, skipped := 0, 0
+		for _, testcase := range cases {
+			switch testcase.Result {
+			case "fail", "error":
+				failed++
+			case "skip":
+				skipped++
+			}
+		}
+		fmt.Fprintf(plain, "%s  %d executed, %d failed, %d skipped\n", module, len(cases)-skipped, failed, skipped)
+	}
 }
 
 type changeSummary struct {

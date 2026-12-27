@@ -704,6 +704,19 @@ and identify a retryable state without a partial application commit. Done
 MUST require fresh full verification of the combined tree before
 application.
 
+### FLOW-168
+For unchanged work Done MUST run the complete applicable verification
+exactly once per call, including after a prior quick or full Verify. A
+failed check MUST leave no phase commit and a corrected submission MUST
+receive fresh full verification.
+
+### FLOW-169
+If an otherwise allowed input is added, deleted or changed after full
+verification starts but before the commit snapshot, Done MUST refuse unverified
+work with P03 and identify the changed path. It MUST retain the claim and
+edits for correction without advancing the phase. Controller-generated
+reports and prescribed transition edits MUST NOT invalidate verification.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.

@@ -381,6 +381,12 @@ It MUST explain retained worker inputs, on-demand inventories, restricted
 auditor access and refusal when required content or feedback exceeds the
 budget.
 
+### AST-092
+CommandHelp for done and verify MUST describe a manual path with optional
+worker quick feedback and one controller done for full verification and
+transition. It MUST explain that quick checks cannot authorize a commit and
+that explicit verify, repeated done and CI perform fresh checks.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

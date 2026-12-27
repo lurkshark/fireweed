@@ -20,7 +20,7 @@ func Verify(ctx context.Context, request model.Request) (model.Result, error) {
 	if err != nil {
 		return result, err
 	}
-	return verify(ctx, request, state, held)
+	return verify(ctx, request, state, held, &phaseSubmission{})
 }
 
 func supported(state model.State) error {
@@ -32,14 +32,21 @@ func supported(state model.State) error {
 	}
 }
 
-func verify(ctx context.Context, request model.Request, state model.State, held claim) (model.Result, error) {
+type phaseSubmission struct {
+	body  string
+	audit auditResult
+}
+
+func verify(ctx context.Context, request model.Request, state model.State, held claim, submission *phaseSubmission) (model.Result, error) {
 	result := model.Result{State: state}
 	if err := supported(state); err != nil {
 		return result, err
 	}
-	if _, err := verifyApproval(state, held, false); err != nil {
+	body, err := verifyApproval(state, held, false)
+	if err != nil {
 		return result, err
 	}
+	submission.body = body
 	for _, d := range project.Check(state.Snapshot.Root) {
 		if d.Code == "C08" && !d.Warning {
 			return result, staticFailure([]project.Diagnostic{d})
@@ -59,10 +66,56 @@ func verify(ctx context.Context, request model.Request, state model.State, held 
 		}
 	}
 	if state.Phase == "audit" {
-		_, err := auditSubmission(state, held)
+		submission.audit, err = auditSubmission(state, held)
 		return result, err
 	}
 	return verifyEvals(ctx, request, result)
+}
+
+func checkPhaseStillHeld(result *model.Result) error {
+	state := result.State
+	root, file := state.Snapshot.Root, state.Change.Path
+	oid, _, err := gitstore.Ref(root, claimsPrefix+state.Change.Slug)
+	if err != nil {
+		return coded("P02", file, err)
+	}
+	if oid != state.ClaimOID {
+		return failure("P02", file, "claim changed during verification")
+	}
+	head, err := git(root, "rev-parse", "--verify", "HEAD")
+	if err != nil {
+		return coded("P05", file, err)
+	}
+	if head = strings.TrimSpace(head); head != state.PhaseBase {
+		return failure("P05", file, "phase base %s differs from HEAD %s", state.PhaseBase, head)
+	}
+	_, err = checkZones(result)
+	return err
+}
+
+func checkVerifiedTree(result *model.Result, verifiedTree string) error {
+	state := result.State
+	root := state.Snapshot.Root
+	actual, err := worktreeTree(root, state.PhaseBase)
+	if err != nil || actual == verifiedTree {
+		return err
+	}
+	// Give claim, base and zone changes precedence over a changed input.
+	if err := checkPhaseStillHeld(result); err != nil {
+		return err
+	}
+	edits, err := revisionChanges(root, verifiedTree, actual)
+	if err != nil {
+		return err
+	}
+	if len(edits) == 0 {
+		return nil
+	}
+	return changedDuringVerification(edits[0].file)
+}
+
+func changedDuringVerification(file string) error {
+	return failure("P03", file, "work changed during verification: %s", file)
 }
 
 func checkZones(result *model.Result) ([]gitstore.Change, error) {

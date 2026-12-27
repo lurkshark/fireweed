@@ -8,6 +8,22 @@ Common options
   --json      Return output in the schema-1 JSON envelope.
 `
 
+const manualVerificationHelp = `
+Manual submission
+Follow the project's worker verification instructions. For optional feedback
+during implementation, the worker can run fireweed verify --quick. Quick checks
+cannot authorize a phase commit.
+
+The controller runs fireweed done once for full verification and the phase
+transition. Fireweed commits the transition when verification succeeds. If
+verification fails during done, the controller should retry fireweed done
+after the worker corrects the reported issues.
+
+Each done runs fresh full verification for the submitted phase, including on
+retry. An explicit fireweed verify runs fresh checks for its selected scope.
+CI also runs fresh checks.
+`
+
 const automaticContextHelp = `
 Automatic context
 To opt into compact prompts, set agent.context to compact in the approved
@@ -547,8 +563,8 @@ Argument and option
 
 Example
   fireweed verify --quick
-
-See fireweed help done to advance the phase after full verification.
+` + manualVerificationHelp + `
+See fireweed help done to submit the phase and advance on success.
 `,
 	"done": `Complete the held change's current step in the Git project. Runs full
 verification, including applicable hooks, then commits the phase transition.
@@ -564,8 +580,8 @@ Argument
 
 Example
   fireweed done
-
-See fireweed help verify to check the phase before committing.
+` + manualVerificationHelp + `
+See fireweed help verify for standalone checks.
 `,
 	"next": `Run the configured agents and verification hooks through the steps of one
 change in a Git project. Resume the change held by this worktree or start the
