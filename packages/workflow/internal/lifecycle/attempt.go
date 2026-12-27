@@ -22,10 +22,10 @@ func Block(request model.BlockRequest) (model.BlockResult, error) {
 	if err != nil {
 		return model.BlockResult{State: state}, err
 	}
-	return block(state, held, request.Reason, "")
+	return block(state, held, request.Reason, "", nil)
 }
 
-func block(state model.State, held claim, reason, questions string) (model.BlockResult, error) {
+func block(state model.State, held claim, reason, questions string, completion *invocationCompletion) (model.BlockResult, error) {
 	result := model.BlockResult{State: state}
 	if strings.TrimSpace(reason) == "" {
 		return result, failure("P01", held.Path, "blocked reason is required")
@@ -36,12 +36,17 @@ func block(state model.State, held claim, reason, questions string) (model.Block
 	if _, err := verifyApproval(state, held, questions != ""); err != nil {
 		return result, err
 	}
-	return saveBlock(state, held, reason, questions, nil, "")
+	return saveBlock(state, held, reason, questions, nil, "", completion)
 }
 
-func saveBlock(state model.State, held claim, reason, questions string, challenge *model.Challenge, workerAlias string) (model.BlockResult, error) {
+func saveBlock(state model.State, held claim, reason, questions string, challenge *model.Challenge, workerAlias string, completion *invocationCompletion) (model.BlockResult, error) {
 	result := model.BlockResult{State: state}
 	root := state.Snapshot.Root
+	unlock, err := completion.lock(state)
+	if err != nil {
+		return result, err
+	}
+	defer unlock()
 	doc, err := held.approvedDocument()
 	if err != nil {
 		return result, err
@@ -58,11 +63,10 @@ func saveBlock(state model.State, held claim, reason, questions string, challeng
 	if err != nil {
 		return result, err
 	}
-	attemptRef, err := saveAttemptRef(root, state.Change.Slug, attempt)
+	attemptRef, err := nextAttemptRef(root, state.Change.Slug)
 	if err != nil {
 		return result, err
 	}
-	result.AttemptRef, result.AttemptOID = attemptRef, attempt
 	if challenge != nil {
 		doc.Frontmatter[pendingChallengeField] = map[string]any{
 			"id": challenge.ID, "path": challenge.Path,
@@ -82,9 +86,11 @@ func saveBlock(state model.State, held claim, reason, questions string, challeng
 	if err != nil {
 		return result, err
 	}
-	if err := publish(root, state.PhaseBase, blockCommit, claimsPrefix+held.Slug, state.ClaimOID, ""); err != nil {
+	if err := completion.publish(root, state.PhaseBase, blockCommit, claimsPrefix+held.Slug, state.ClaimOID, "",
+		refUpdate{name: attemptRef, new: attempt}); err != nil {
 		return result, err
 	}
+	result.AttemptRef, result.AttemptOID = attemptRef, attempt
 	result.State.Change = change
 	result.State.Head, result.State.PhaseBase, result.State.ClaimOID = blockCommit, blockCommit, ""
 
@@ -118,7 +124,7 @@ func blockCommit(root, base string, change project.Change, rendered string) (str
 	return commit, err
 }
 
-func saveAttemptRef(root, slug, oid string) (string, error) {
+func nextAttemptRef(root, slug string) (string, error) {
 	prefix := attemptsPrefix + slug + "/"
 	all, err := refs(root, prefix)
 	if err != nil {
@@ -130,15 +136,8 @@ func saveAttemptRef(root, slug, oid string) (string, error) {
 	}
 	for number := 1; ; number++ {
 		name := prefix + strconv.Itoa(number)
-		if used[name] {
-			continue
-		}
-		err := gitstore.CASRef(root, name, "", oid)
-		if err == nil {
+		if !used[name] {
 			return name, nil
-		}
-		if _, exists, lookupErr := gitstore.Ref(root, name); lookupErr != nil || !exists {
-			return "", errors.Join(err, lookupErr)
 		}
 	}
 }
@@ -351,12 +350,13 @@ func Abandon(root, selector string) (string, error) {
 	if err != nil {
 		return "", coded("P02", change.Slug, err)
 	}
+	var held claim
 	if exists {
-		c, err := readClaim(root, ref{name, oid})
+		held, err = readClaim(root, ref{name, oid})
 		if err != nil {
 			return "", err
 		}
-		if c.Worktree != root || c.Path != change.Path {
+		if held.Worktree != root || held.Path != change.Path {
 			return "", failure("P02", change.Slug, "claim belongs to another worktree or change")
 		}
 	}
@@ -378,12 +378,23 @@ func Abandon(root, selector string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := git(root, "read-tree", "-u", "-m", repo.Head, result); err != nil {
-		return "", err
+	abandon := func(updates []refUpdate) error {
+		if exists {
+			if err := checkInvocationClaim(root, name, oid); err != nil {
+				return err
+			}
+		}
+		if _, err := git(root, "read-tree", "-u", "-m", repo.Head, result); err != nil {
+			return err
+		}
+		if err := publish(root, repo.Head, result, name, oid, "", updates...); err != nil {
+			_, rollback := git(root, "read-tree", "-u", "-m", result, repo.Head)
+			return errors.Join(err, rollback)
+		}
+		return nil
 	}
-	if err := publish(root, repo.Head, result, name, oid, ""); err != nil {
-		_, rollback := git(root, "read-tree", "-u", "-m", result, repo.Head)
-		return "", errors.Join(err, rollback)
+	if err := invalidateClaimInvocation(repo, held, oid, abandon); err != nil {
+		return "", err
 	}
 	return result, nil
 }

@@ -248,7 +248,7 @@ func publishReview(ctx context.Context, state model.State, doc contracts.Documen
 		if err != nil {
 			return state, err
 		}
-		oid, err = encodeClaim(root, held)
+		oid, err = encodeNewClaim(root, &held)
 		if err != nil {
 			return state, err
 		}

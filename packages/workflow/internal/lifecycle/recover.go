@@ -119,7 +119,7 @@ func Recover(ctx context.Context, request model.RecoverRequest) (model.State, er
 		return state, err
 	}
 	held.Recovery = &pendingRecovery{Attempt: request.Attempt, OID: oid, Original: repo.Head, Reason: request.Reason}
-	claimOID, err = encodeClaim(root, held)
+	claimOID, err = encodeNewClaim(root, &held)
 	if err != nil {
 		return state, err
 	}

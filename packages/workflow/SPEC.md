@@ -758,6 +758,32 @@ unaffected by later budgets or file changes. It MUST keep older snapshots
 without structured observations readable without inventing thresholds or
 resolving missing measurements.
 
+### FLOW-175
+ReserveInvocation MUST bind a new ID to the owning worktree, exact claim,
+run, change, phase, attempt, phase base and approved inputs. Concurrent
+reservations MUST yield a single outstanding invocation. Repeating an
+identical request MUST recover it without advancing the attempt.
+
+### FLOW-176
+Invocation MUST recover the outstanding identity and remaining deadline
+after restart without editing files or refs. It MUST distinguish a
+pending, cancelled, expired or consumed ID from an unknown one and reject
+a foreign worktree with P02 without revealing the payload.
+
+### FLOW-177
+CancelInvocation MUST invalidate only the matching pending request,
+preserving the claim, edits and spent allowances. Expiry, release or
+abandonment MUST prevent a late completion even after reacquisition.
+Reissuing after invalidation MUST use a different ID and retain spent
+attempts for the same run.
+
+### FLOW-178
+Spent attempts MUST persist across restart, release and reacquisition of
+the same run. When the owner clears a recorded block through Recover, a
+reviewed challenge or removal of its blocked reason, the held phase MUST
+open a new attempt allowance. Clearing a block MUST NOT change audit_rounds
+or reuse an earlier invocation ID.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.
