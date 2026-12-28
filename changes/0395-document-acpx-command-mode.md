@@ -1,5 +1,7 @@
 ---
 module: assets
+phase: audit
+run: 20261228T140339-47c17d1809fb9b659b50503c
 ---
 
 ## Motivation
@@ -16,14 +18,14 @@ doctor probes and prompt transport rules unchanged.
 
 ## Added
 
-### new:acpx-command
+### AST-101
 The next guide MUST include an argv example of acpx exec using
 {prompt_file}, explicit model, effort and adapter write mode, quiet output,
 unattended permission and authentication policy, and zero client prompt
 retries. It MUST explain the difference between a fresh invocation and
 transcript retention.
 
-### new:acpx-boundaries
+### AST-102
 The guide MUST explain how command status, partial logs and usage matching
 reach Fireweed and which protocol events remain opaque. It MUST distinguish
 client tool flags from an adapter sandbox and describe independent
@@ -81,3 +83,17 @@ sends requests to an automatic reviewer, which may approve more than
 Native ACP is deferred under #48. This change covers command-mode
 documentation only. Record any gaps in capability negotiation, event
 reporting or cancellation on the issue before revisiting native support.
+
+Evals exercise `assets.CommandHelp("next")` and inspect the example as YAML
+and argv. The sample above passes the argv assertions in isolation. The five
+new cases fail against the current help, and controller `fireweed verify`
+records fail-first evidence for AST-101 and AST-102. The same module run
+reports unrelated TypeScript recipe failures where Node's `spawnSync`
+returns `EPERM` in this sandbox.
+
+Add the guide during implementation in the disposable file
+`packages/assets/internal/content/command_help.go`.
+## Provenance
+
+- evals 2026-12-28T14:09:09.404342364Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=210 failing=5 passing=205
+
