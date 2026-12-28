@@ -61,9 +61,10 @@ examples.
      "effort": "high", "outcome": "success",
      "audit": "## Audit\n\nNo findings\nChecked IDs: LED-001, LED-002\n"}
 
-- Every request needs true fresh_history and cancellation. A hosted audit also
-  needs true tools_disabled and filesystem_disabled. Omitted capabilities
-  count as unavailable.
+- Every hosted session needs true fresh_history. Workers also need true
+  cancellation under RUN-101. The tool-free hosted audit requires true
+  tools_disabled and filesystem_disabled. Describe those requirements for
+  that delivery policy. Omitted capabilities count as unavailable.
 - Send models and efforts when `agent.host` requires a selection.
 - Send stopped_invocation_id only after confirming that the old session has
   stopped. Leave it out of a first request.
