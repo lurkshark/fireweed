@@ -572,6 +572,24 @@ func Test_APP_196_DelegateCommandAuditAndInterruptedCompletion(t *testing.T) {
 
 func Test_APP_197_DelegateFailuresCleanStopsAndCancellation(t *testing.T) {
 	bin := buildAppBinary(t)
+	t.Run("command audit dispatch failure", func(t *testing.T) {
+		f := newDelegateFixture(t, bin, false, false)
+		f.hold(t)
+		id, payload := f.request(t, "", "evals", "worker", 1)
+		f.work(t, payload, delegateFirst, delegateInitialEval)
+		f.result(t, 0, delegateReport("worker", "dispatch-evals", runner.OutcomeSuccess, ""), "complete", id)
+		appPut(t, f.logs, "audit.sh", `printf 'audit|%s\n' "$FIREWEED_BIN" >> "$1/calls"
+printf '%s\n' '`+delegateRaw+`' >&2
+exit 17
+`)
+		f.failure(t, f.dir, "", []int{1}, "audit", delegateSlug)
+		f.calls(t, "evals", "audit")
+		data, _ := f.result(t, 0, "", "status", delegateSlug)
+		data.want(t, "phase", "audit")
+		data.want(t, "attempts_remaining", 2)
+		data.object("outcome").want(t, "kind", runner.OutcomeExitFailure)
+	})
+
 	t.Run("usage and retry", func(t *testing.T) {
 		f := newDelegateFixture(t, bin, false, false)
 		f.hold(t)
