@@ -629,6 +629,56 @@ Option
 Example
   fireweed next
 ` + automaticContextHelp + `
+Optional acpx command
+To opt in, put preinstalled, version-pinned copies of acpx (0.27.4 for
+this example) and the codex-acp adapter on PATH. Merge this argv example
+into the approved fireweed.yaml. The model and config option IDs are
+examples that must be supported by your adapter and account.
+
+  agent:
+    default: external
+    commands:
+      external: [acpx, --agent, codex-acp, --auth-policy, fail,
+        --deny-all, --non-interactive-permissions, fail, --no-fs,
+        --no-terminal, --prompt-retries, "0", --format, quiet,
+        --model, gpt-5.4, exec, --config-option, mode=workspace-write,
+        --config-option, reasoning_effort=high, --file, "{prompt_file}"]
+
+Keep external outside agent.stdin so acpx reads the prompt from Fireweed's
+temporary file. With this alias, acpx exec starts a fresh ACP session for each
+Fireweed attempt and applies the requested settings before sending the prompt.
+The session has no prior conversation history and acpx leaves no resumable
+session record. The adapter or provider may still retain a transcript of
+the fresh session.
+
+Review local and project acpx per-tool policies, which can override the
+--deny-all default. The --no-fs and --no-terminal flags disable ACP client
+filesystem and terminal capabilities. The adapter's sandbox governs its
+native tools. In workspace-write mode, codex-acp can still ask the client
+for approval. A denied permission request can make acpx fail with exit 5
+even after the edits are complete. Fireweed treats that as an invocation
+failure and holds the phase if no usage limit matches.
+
+Select a separate auditor alias via audit.agent with independent credentials.
+Fireweed restricts the command auditor's project inputs to the change,
+projected spec, target module evals and audit playbook. Use a sandbox wrapper
+that confines the auditor's reads to the restricted inputs it receives.
+
+Fireweed receives the subprocess exit status and appends stdout and stderr,
+including partial output from a failed or interrupted attempt, to local run
+logs under .fireweed/runs. Keep these logs private. Fireweed detects a usage
+limit when a nonzero exit accompanies a configured limit_patterns match in
+the final 20 output lines. acpx uses exit 3 for a timeout. That exit code
+alone is insufficient to trigger a Fireweed usage stop.
+
+ACP capability negotiation, permission requests, session updates and
+protocol cancellation remain opaque to Fireweed. Use quiet output for
+doctor probes. Raw JSON can echo the prompt containing FIREWEED_DOCTOR_OK
+and make the doctor reply check pass on exit 0 without an agent reply.
+
+acpx CLI guide https://github.com/openclaw/acpx/blob/v0.27.4/docs/CLI.md
+codex-acp permissions https://github.com/agentclientprotocol/codex-acp/blob/main/docs/permissions.md
+
 See fireweed help run to process multiple changes and fireweed help status
 to see why changes are waiting.
 `,

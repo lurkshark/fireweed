@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: impl
+phase: applied
 run: 20261228T140339-47c17d1809fb9b659b50503c
 ---
 
@@ -100,4 +100,5 @@ No findings; checked AST-101, AST-102
 
 - evals 2026-12-28T14:09:09.404342364Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=210 failing=5 passing=205
 - audit 2026-12-28T14:09:32.998526591Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- impl 2026-12-28T14:39:22.862483822Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=2246 failing=0 passing=2246
 
