@@ -1,6 +1,6 @@
 ---
 module: runner
-phase: audit
+phase: impl
 run: 20261228T233035-d1b1fbb70adc5cb840afac7c
 ---
 
@@ -77,7 +77,11 @@ The settlement, status, and restart paths are writable under
 
 The runner evals took 540 seconds on Ubuntu CI against the 600 second test
 limit. Prefer extending existing fixtures to adding slow cases.
+## Audit
+
+No findings; checked RUN-114, RUN-115
 ## Provenance
 
 - evals 2026-12-28T23:51:49.505672152Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=425 failing=5 passing=420
+- audit 2026-12-28T23:52:14.290434569Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
 
