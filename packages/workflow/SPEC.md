@@ -189,10 +189,12 @@ Impl Done MUST require the applied project to pass static validation before comm
 Successful impl Done MUST move the active change to the archive with phase applied and commit it together with the application.
 
 ### FLOW-051
-Each successful Done MUST append one provenance line containing phase, date,
-manual or configured agent, version, playbook hash and result counts.
-It MUST preserve existing nonblank provenance lines unchanged and in order.
-It MAY normalize blank lines within the Provenance section.
+Each successful Done MUST append one provenance line containing phase,
+date, manual or configured agent, version, playbook hash and result counts.
+For delegated work it MUST identify the configured alias and host delivery
+without treating reported session facts as verified. It MUST preserve
+existing nonblank provenance lines unchanged and in order, allowing
+normalization of blank separators.
 
 ### FLOW-052
 Successful Done MUST retain evaluated modules' reports, including their eval-hook stdout and stderr, under `.fireweed/runs/<run>/`. Each evaluated module's report MUST be readable as a JSON `checks.Report` at `<phase>/<module>.json` within that run directory. For module names equal to `costs` without regard to case, the report MUST use `<phase>/reports/<module>.json` and coexist with the phase's `costs.json`.
@@ -783,6 +785,33 @@ the same run. When the owner clears a recorded block through Recover, a
 reviewed challenge or removal of its blocked reason, the held phase MUST
 open a new attempt allowance. Clearing a block MUST NOT change audit_rounds
 or reuse an earlier invocation ID.
+
+### FLOW-179
+FinishInvocation MUST reject stale, expired, wrong-role or mismatched
+submissions before importing anything or running hooks. It MUST recheck
+the claim, base and protected inputs while allowing phase-permitted edits.
+An outstanding reservation MUST prevent unrelated Done or Block calls
+from consuming that attempt.
+
+### FLOW-180
+An admitted success MUST follow the same full verification and transition
+as Done exactly once, including zone, audit, challenge and concurrent-edit
+checks. A verification failure MUST retain evidence and work without
+committing an advance. A reported host failure MUST NOT authorize Done.
+
+### FLOW-181
+Duplicate or concurrent completion MUST produce at most one transition and
+one verification charge. Invocation MUST recover a recorded result after
+response loss. An interrupted completion with uncertain effects MUST stop
+until CancelInvocation resolves it, with evidence and remaining allowance
+intact, without repeating hooks or a commit automatically.
+
+### FLOW-182
+For an interrupted completion with no completion still running,
+CancelInvocation MUST record the transition as the result when its phase
+commit exists. Otherwise it MUST invalidate the ID and retain the claim,
+edits and evidence. It MUST charge an attempt only when a verification
+outcome was recorded.
 
 ## Decisions
 

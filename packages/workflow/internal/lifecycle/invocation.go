@@ -45,6 +45,13 @@ func ReserveInvocation(request model.ReserveInvocationRequest) (model.Invocation
 		return record, err
 	}
 	defer unlock()
+	running, err := invocationRunning(repo, key)
+	if err != nil {
+		return record, err
+	}
+	if running {
+		return record, failure("P01", held.Path, "a phase operation is already running")
+	}
 	input, err := invocationInputs(state, held, false)
 	if err != nil {
 		return record, err
@@ -58,11 +65,14 @@ func ReserveInvocation(request model.ReserveInvocationRequest) (model.Invocation
 		return record, err
 	}
 	if latest := ledger.latest(); latest != nil {
-		current, err := invocationStatus(repo.Root, *latest)
+		current, err := invocationStatus(repo, *latest)
 		if err != nil {
 			return record, err
 		}
-		if current.Status == model.InvocationPending {
+		switch current.Status {
+		case model.InvocationCompleting, model.InvocationInterrupted:
+			return record, failure("P01", held.Path, "resolve the outstanding invocation before reserving another")
+		case model.InvocationPending:
 			if current.ClaimOID == state.ClaimOID && current.InputID == input &&
 				current.Role == request.Role && current.AgentAlias == request.AgentAlias &&
 				current.PromptID == request.PromptID && latest.Limit == request.AttemptLimit &&
@@ -89,13 +99,9 @@ func ReserveInvocation(request model.ReserveInvocationRequest) (model.Invocation
 		Attempt: attempt, AttemptsRemaining: remaining, Deadline: time.Now().UTC().Add(request.Timeout),
 		Status: model.InvocationPending,
 	}
-	ledger.entries = append(ledger.entries, invocationEntry{record, request.AttemptLimit, request.Timeout})
-	oid, err := ledger.write(repo.Root)
-	if err != nil {
-		return model.InvocationRecord{}, err
-	}
+	ledger.entries = append(ledger.entries, invocationEntry{InvocationRecord: record, Limit: request.AttemptLimit, Timeout: request.Timeout})
 	commands := fmt.Sprintf("verify HEAD %s\nverify %s %s\n", state.PhaseBase, claimName, state.ClaimOID)
-	if _, err := gitInput(repo.Root, []byte(commands+refUpdate{ledger.name, ledger.oid, oid}.command()), nil, "update-ref", "--stdin"); err != nil {
+	if err := ledger.save(repo.Root, commands); err != nil {
 		return model.InvocationRecord{}, coded("P02", held.Path, err)
 	}
 	return atInvocationTime(record), nil
@@ -116,10 +122,14 @@ func invocationInputs(state model.State, held claim, declaringBlock bool) (strin
 	if _, err := verifyApproval(state, held, declaringBlock); err != nil {
 		return "", err
 	}
+	input, err := invocationInputID(state, held)
+	if err != nil {
+		return "", err
+	}
 	if _, err := checkZones(&model.Result{State: state}); err != nil {
 		return "", err
 	}
-	return invocationInputID(state, held)
+	return input, nil
 }
 
 func invocationInputID(state model.State, held claim) (string, error) {
@@ -241,8 +251,11 @@ func lookupInvocation(repo gitstore.Repository, id string) (model.InvocationReco
 	var claimOID string
 	if id == "" {
 		held, oid, err := ownedClaim(repo.Root)
-		if err != nil || oid == "" {
+		if err != nil {
 			return empty, false, err
+		}
+		if oid == "" {
+			return lookupUnsettledCompletion(repo)
 		}
 		doc, err := held.approvedDocument()
 		if err != nil {
@@ -259,7 +272,7 @@ func lookupInvocation(repo gitstore.Repository, id string) (model.InvocationReco
 	entry := ledger.entry(id)
 	if id == "" {
 		entry = ledger.latest()
-		if entry == nil || entry.ClaimOID != claimOID {
+		if entry == nil || entry.ClaimOID != claimOID && entry.Status != model.InvocationCompleting {
 			return empty, false, nil
 		}
 	}
@@ -269,20 +282,69 @@ func lookupInvocation(repo gitstore.Repository, id string) (model.InvocationReco
 	if entry.Worktree != repo.Root {
 		return empty, false, failure("P02", "", "invocation belongs to another worktree")
 	}
-	record, err := invocationStatus(repo.Root, *entry)
-	if err != nil || id == "" && record.Status != model.InvocationPending {
+	record, err := invocationStatus(repo, *entry)
+	if err != nil || id == "" && !invocationOutstanding(record.Status) {
 		return empty, false, err
 	}
 	return record, true, nil
 }
 
-func invocationStatus(root string, entry invocationEntry) (model.InvocationRecord, error) {
+// Publication can release the claim before completion has recorded its reply.
+func lookupUnsettledCompletion(repo gitstore.Repository) (model.InvocationRecord, bool, error) {
+	var record model.InvocationRecord
+	all, err := refs(repo.Root, invocationPrefix)
+	if err != nil {
+		return record, false, err
+	}
+	for _, ref := range all {
+		ledger, err := readInvocationLedger(repo.Root, strings.TrimPrefix(ref.name, invocationPrefix))
+		if err != nil {
+			return model.InvocationRecord{}, false, err
+		}
+		entry := ledger.latest()
+		if entry == nil || entry.Worktree != repo.Root || entry.Status != model.InvocationCompleting {
+			continue
+		}
+		if record.ID != "" {
+			return model.InvocationRecord{}, false, failure("P01", "", "multiple outstanding invocations, look up an exact ID")
+		}
+		record, err = invocationStatus(repo, *entry)
+		if err != nil {
+			return model.InvocationRecord{}, false, err
+		}
+	}
+	return record, record.ID != "", nil
+}
+
+func invocationStatus(repo gitstore.Repository, entry invocationEntry) (model.InvocationRecord, error) {
 	record := atInvocationTime(entry.InvocationRecord)
+	if entry.Settled != nil {
+		result, err := entry.Settled.result()
+		if err != nil {
+			return model.InvocationRecord{}, err
+		}
+		record.Outcome = &result
+		record.RecoveryAction = result.RecoveryAction
+	}
+	if record.Status == model.InvocationCompleting {
+		running, err := invocationRunning(repo, invocationKey(record.ID))
+		if err != nil {
+			return model.InvocationRecord{}, err
+		}
+		record.RecoveryAction = model.InvocationInspect
+		if !running {
+			record.Status = model.InvocationInterrupted
+			record.RecoveryAction = model.InvocationCancel
+			if entry.Verification == nil && entry.Transition == nil {
+				record.AttemptsRemaining++
+			}
+		}
+	}
 	if record.Status != model.InvocationPending {
 		return record, nil
 	}
 	name := claimsPrefix + changeIdentity(record.Change).Slug
-	oid, _, err := gitstore.Ref(root, name)
+	oid, _, err := gitstore.Ref(repo.Root, name)
 	if err != nil {
 		return model.InvocationRecord{}, coded("P02", "", err)
 	}
@@ -290,6 +352,10 @@ func invocationStatus(root string, entry invocationEntry) (model.InvocationRecor
 		record.Status, record.Remaining = model.InvocationCancelled, 0
 	}
 	return atInvocationTime(record), nil
+}
+
+func invocationOutstanding(status model.InvocationStatus) bool {
+	return status == model.InvocationPending || status == model.InvocationCompleting || status == model.InvocationInterrupted
 }
 
 func atInvocationTime(record model.InvocationRecord) model.InvocationRecord {
@@ -321,9 +387,14 @@ func CancelInvocation(root, id string) error {
 	if !found {
 		return failure("P01", "", "unknown invocation")
 	}
-	if record.Status != model.InvocationPending {
+	if !invocationOutstanding(record.Status) {
 		return nil
 	}
+	finish, err := lockInvocationOperation(repo, key)
+	if err != nil {
+		return coded("P01", record.Change, fmt.Errorf("invocation completion is busy: %w", err))
+	}
+	defer finish()
 	unlock, err := lockInvocations(repo, key)
 	if err != nil {
 		return err
@@ -337,14 +408,13 @@ func CancelInvocation(root, id string) error {
 	if entry == nil || entry.Worktree != repo.Root {
 		return failure("P02", "", "invocation ownership changed")
 	}
-	record, err = invocationStatus(repo.Root, *entry)
+	if entry.Status == model.InvocationCompleting {
+		return cancelCompletion(repo.Root, &ledger, entry)
+	}
+	record, err = invocationStatus(repo, *entry)
 	if err != nil || record.Status != model.InvocationPending {
 		return err
 	}
 	entry.Status = model.InvocationCancelled
-	oid, err := ledger.write(repo.Root)
-	if err != nil {
-		return err
-	}
-	return gitstore.CASRef(repo.Root, ledger.name, ledger.oid, oid)
+	return ledger.save(repo.Root, "")
 }

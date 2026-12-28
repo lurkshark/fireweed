@@ -22,6 +22,11 @@ func Block(request model.BlockRequest) (model.BlockResult, error) {
 	if err != nil {
 		return model.BlockResult{State: state}, err
 	}
+	unlock, err := lockManualTransition(state)
+	if err != nil {
+		return model.BlockResult{State: state}, err
+	}
+	defer unlock()
 	return block(state, held, request.Reason, "", nil)
 }
 
@@ -42,11 +47,6 @@ func block(state model.State, held claim, reason, questions string, completion *
 func saveBlock(state model.State, held claim, reason, questions string, challenge *model.Challenge, workerAlias string, completion *invocationCompletion) (model.BlockResult, error) {
 	result := model.BlockResult{State: state}
 	root := state.Snapshot.Root
-	unlock, err := completion.lock(state)
-	if err != nil {
-		return result, err
-	}
-	defer unlock()
 	doc, err := held.approvedDocument()
 	if err != nil {
 		return result, err
@@ -86,13 +86,25 @@ func saveBlock(state model.State, held claim, reason, questions string, challeng
 	if err != nil {
 		return result, err
 	}
+	next := result
+	next.AttemptRef, next.AttemptOID = attemptRef, attempt
+	next.State.Change = change
+	next.State.Head, next.State.PhaseBase, next.State.ClaimOID = blockCommit, blockCommit, ""
+	if err := completion.prepareTransition(attempt, model.Result{State: next.State, PendingChallenge: pendingChallenge(doc)},
+		blockedError(state, reason), attemptRef, attempt); err != nil {
+		return result, err
+	}
+	if err := completion.checkPublication(state); err != nil {
+		return result, err
+	}
 	if err := completion.publish(root, state.PhaseBase, blockCommit, claimsPrefix+held.Slug, state.ClaimOID, "",
 		refUpdate{name: attemptRef, new: attempt}); err != nil {
 		return result, err
 	}
-	result.AttemptRef, result.AttemptOID = attemptRef, attempt
-	result.State.Change = change
-	result.State.Head, result.State.PhaseBase, result.State.ClaimOID = blockCommit, blockCommit, ""
+	result = next
+	if completion != nil {
+		return result, finishPublishedInvocation(root, completion.entry, completion.entry.Transition)
+	}
 
 	// Restore tracked and staged paths and remove new step files. The run
 	// directory remains outside both the attempt and the restoration.

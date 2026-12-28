@@ -141,21 +141,29 @@ func (value snapshotFloat) MarshalYAML() (any, error) {
 }
 
 func (c claim) snapshot(root string) (project.Snapshot, error) {
-	snapshot := project.Snapshot{Root: root}
 	if len(c.Projection.Modules) == 0 || c.Base == "" ||
 		changeIdentity(c.Path).Slug != c.Slug || path.Dir(c.Path) != pendingDir {
-		return snapshot, failure("P02", c.Slug, "invalid approved snapshot or phase base")
+		return project.Snapshot{Root: root}, failure("P02", c.Slug, "invalid approved snapshot or phase base")
 	}
-	if err := yaml.Unmarshal([]byte(c.Projection.Config), &snapshot.Config); err != nil {
+	snapshot, err := c.Projection.snapshot(root)
+	if err != nil {
 		return snapshot, coded("P02", c.Slug, err)
 	}
 	if snapshot.Config == nil {
 		return snapshot, failure("P02", c.Slug, "missing approved configuration")
 	}
-	for _, record := range c.Projection.Modules {
+	return snapshot, nil
+}
+
+func (s snapshotRecord) snapshot(root string) (project.Snapshot, error) {
+	snapshot := project.Snapshot{Root: root}
+	if err := yaml.Unmarshal([]byte(s.Config), &snapshot.Config); err != nil {
+		return snapshot, err
+	}
+	for _, record := range s.Modules {
 		module := record.Module
 		if err := yaml.Unmarshal([]byte(record.Frontmatter), &module.Document.Frontmatter); err != nil {
-			return snapshot, coded("P02", c.Slug, err)
+			return snapshot, err
 		}
 		snapshot.Modules = append(snapshot.Modules, module)
 	}

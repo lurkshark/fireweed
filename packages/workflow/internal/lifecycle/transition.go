@@ -10,6 +10,7 @@ import (
 	"path"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,21 +31,44 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 	if err := supported(state); err != nil {
 		return result, err
 	}
-	completion, err := prepareInvocationCompletion(state, held, request)
+	if request.InvocationID != "" {
+		record, found, err := Invocation(state.Snapshot.Root, request.InvocationID)
+		if err != nil {
+			return result, err
+		}
+		if !found || record.ClaimOID != state.ClaimOID || record.Change != held.Path {
+			return result, failure("P02", held.Path, "invocation does not match the held phase and agent")
+		}
+		repo, err := gitstore.Inspect(state.Snapshot.Root)
+		if err != nil {
+			return result, err
+		}
+		finished, err := finishInvocation(ctx, repo, model.FinishInvocationRequest{
+			ID: record.ID, ClaimOID: state.ClaimOID, Role: record.Role, AgentAlias: request.AgentAlias,
+			PromptID: record.PromptID, Bin: request.Bin, Host: model.InvocationHostReport{Succeeded: true},
+		}, request.Timeout)
+		return finished.Result, err
+	}
+	unlock, err := lockManualTransition(state)
 	if err != nil {
 		return result, err
 	}
-	if completion != nil {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithDeadline(ctx, completion.record.Deadline)
-		defer cancel()
-		if err := ctx.Err(); err != nil {
-			return result, err
-		}
+	defer unlock()
+	return done(ctx, request, state, held, nil, nil)
+}
+
+func declaresBlock(doc contracts.Document) bool {
+	return strings.TrimSpace(str(doc.Frontmatter["blocked"])) != "" && strings.TrimSpace(section(doc, "Questions")) != ""
+}
+
+func done(ctx context.Context, request model.Request, state model.State, held claim, completion *invocationCompletion, auditBody *string) (model.Result, error) {
+	result := model.Result{State: state}
+	if completion != nil && ctx.Err() != nil {
+		return result, ctx.Err()
 	}
 	reason := strings.TrimSpace(str(state.Change.Document.Frontmatter["blocked"]))
 	questions := section(state.Change.Document, "Questions")
-	declaringBlock := reason != "" && strings.TrimSpace(questions) != ""
+	declaringBlock := declaresBlock(state.Change.Document)
 	if state.Phase == "impl" {
 		notes := section(state.Change.Document, "Notes")
 		if fences := challengeFences(notes); len(fences) > 0 {
@@ -75,11 +99,21 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 	if err != nil || !reflect.DeepEqual(captured.Document, state.Change.Document) {
 		return result, changedDuringVerification(state.Change.Path)
 	}
+	if auditBody != nil {
+		// Verify the admitted audit body against the captured checkout.
+		state.Change.Document.Body = *auditBody
+	}
 	request.Quick = false
 	var submission phaseSubmission
 	result, err = verify(ctx, request, state, held, &submission)
 	if err != nil {
-		return result, verificationFailure{err}
+		err = verificationFailure{err}
+	}
+	if saveErr := completion.recordVerification(result, err); saveErr != nil {
+		return result, saveErr
+	}
+	if err != nil {
+		return result, err
 	}
 
 	if err := checkPhaseStillHeld(&result); err != nil {
@@ -127,14 +161,22 @@ func Done(ctx context.Context, request model.Request) (model.Result, error) {
 		}
 	}
 	doc.Frontmatter["phase"] = next
-	line, err := provenance(state, request.Agent, result.Reports, completion != nil)
+	line, err := provenance(state, request.Agent, result.Reports, completion)
 	if err != nil {
 		return result, err
 	}
-	doc.Body = appendSection(doc, "Provenance", line)
-	result, err = finishPhase(result, held, doc, tree, next == "applied" || blockReason != "" || replay, completion)
+	prior, _ := splitTrailingBlankLines(section(doc, "Provenance"))
+	if prior == "" {
+		prior = "\n"
+	}
+	doc.Body = contracts.ReplaceSection(doc.Body, "Provenance", joinAtLineBoundary(prior, line)+"\n\n")
+	var blockErr error
+	if blockReason != "" {
+		blockErr = blockedError(state, blockReason)
+	}
+	result, err = finishPhase(result, held, doc, tree, next == "applied" || blockReason != "" || replay, blockErr, completion)
 	if err == nil && blockReason != "" {
-		err = blockedError(state, blockReason)
+		err = blockErr
 	}
 	return result, err
 }
@@ -161,19 +203,25 @@ func playbookName(state model.State) string {
 	return state.Phase
 }
 
-func provenance(state model.State, agent string, reports map[string]checks.Report, delegated bool) (string, error) {
+func provenance(state model.State, agent string, reports map[string]checks.Report, completion *invocationCompletion) (string, error) {
 	if agent == "" {
 		agent = "manual"
 	}
 	var book string
 	var err error
-	if delegated {
+	delivery := ""
+	if completion != nil {
+		agent = completion.entry.AgentAlias
+		delivery = " delivery=host"
 		book, err = approvedInvocationPlaybook(state)
 	} else {
 		book, err = playbook(state.Snapshot.Root, playbookName(state))
 	}
 	if err != nil {
 		return "", err
+	}
+	if strings.ContainsAny(agent, "\r\n") {
+		agent = strconv.Quote(agent)
 	}
 	total, failing, passing := 0, 0, 0
 	for _, report := range reports {
@@ -187,12 +235,12 @@ func provenance(state model.State, agent string, reports map[string]checks.Repor
 			}
 		}
 	}
-	return fmt.Sprintf("- %s %s agent=%s fireweed=%s playbook=%x tests=%d failing=%d passing=%d",
-		state.Phase, time.Now().UTC().Format(time.RFC3339Nano), agent, assets.Version(),
+	return fmt.Sprintf("- %s %s agent=%s%s fireweed=%s playbook=%x tests=%d failing=%d passing=%d",
+		state.Phase, time.Now().UTC().Format(time.RFC3339Nano), agent, delivery, assets.Version(),
 		sha256.Sum256([]byte(book)), total, failing, passing), nil
 }
 
-func finishPhase(result model.Result, held claim, doc contracts.Document, verifiedTree string, release bool, completion *invocationCompletion) (model.Result, error) {
+func finishPhase(result model.Result, held claim, doc contracts.Document, verifiedTree string, release bool, blockErr error, completion *invocationCompletion) (model.Result, error) {
 	state := result.State
 	root := state.Snapshot.Root
 	phase := str(doc.Frontmatter["phase"])
@@ -212,11 +260,6 @@ func finishPhase(result model.Result, held claim, doc contracts.Document, verifi
 	if err != nil {
 		return result, err
 	}
-	unlock, err := completion.lock(state)
-	if err != nil {
-		return result, err
-	}
-	defer unlock()
 	// Capture the work for the commit before applying the controller's own edits.
 	if err := checkVerifiedTree(&result, verifiedTree); err != nil {
 		return result, err
@@ -224,18 +267,6 @@ func finishPhase(result model.Result, held claim, doc contracts.Document, verifi
 	if applicationErr != nil {
 		return result, applicationErr
 	}
-	rollback, err := editFiles(root, files)
-	if err != nil {
-		return result, err
-	}
-	if phase == "applied" {
-		diagnostics := project.Check(root)
-		if err := staticFailure(diagnostics); err != nil {
-			result.Diagnostics = append(result.Diagnostics, diagnostics...)
-			return result, errors.Join(err, rollback())
-		}
-	}
-
 	var commit string
 	err = tempIndex(root, verifiedTree, func(index map[string]string) error {
 		for _, edit := range files {
@@ -248,24 +279,44 @@ func finishPhase(result model.Result, held claim, doc contracts.Document, verifi
 		return err
 	})
 	if err != nil {
-		return result, errors.Join(err, rollback())
+		return result, err
 	}
 	var claimOID string
 	if !release {
 		held.Base, held.Approved = commit, text
 		claimOID, err = encodeClaim(root, held)
 		if err != nil {
-			return result, errors.Join(err, rollback())
+			return result, err
 		}
 	}
-	if err := completion.publish(root, state.PhaseBase, commit, claimsPrefix+held.Slug, state.ClaimOID, claimOID); err != nil {
-		return result, errors.Join(err, rollback())
+	next := result
+	next.State.Change, next.State.Phase = change, phase
+	next.State.Head, next.State.PhaseBase, next.State.ClaimOID = commit, commit, claimOID
+	if err := completion.prepareTransition(verifiedTree, next, blockErr, "", ""); err != nil {
+		return result, err
 	}
-
-	result.State.Change, result.State.Phase = change, phase
-	result.State.Head, result.State.PhaseBase, result.State.ClaimOID = commit, commit, claimOID
+	rollback, err := editFiles(root, files)
+	if err != nil {
+		return result, completion.rollback(err, rollback)
+	}
+	if phase == "applied" {
+		diagnostics := project.Check(root)
+		if err := staticFailure(diagnostics); err != nil {
+			result.Diagnostics = append(result.Diagnostics, diagnostics...)
+			return result, completion.rollback(err, rollback)
+		}
+	}
+	if err := completion.checkPublication(state); err != nil {
+		return result, completion.rollback(err, rollback)
+	}
+	if err := completion.publish(root, state.PhaseBase, commit, claimsPrefix+held.Slug, state.ClaimOID, claimOID); err != nil {
+		if completion != nil {
+			return result, err
+		}
+		return result, completion.rollback(err, rollback)
+	}
 	_, err = git(root, "reset", "-q", commit, "--", ".")
-	return result, err
+	return next, err
 }
 
 func prepareApplication(result *model.Result, archive string) ([]fileEdit, error) {
@@ -410,11 +461,11 @@ func editFiles(root string, edits []fileEdit) (func() error, error) {
 	for _, edit := range edits {
 		data, err := os.ReadFile(disk(root, edit.name))
 		if err != nil && !os.IsNotExist(err) {
-			return rollback, errors.Join(err, rollback())
+			return rollback, err
 		}
 		previous = append(previous, fileEdit{name: edit.name, contents: data, remove: os.IsNotExist(err)})
 		if err := edit.apply(root); err != nil {
-			return rollback, errors.Join(err, rollback())
+			return rollback, err
 		}
 	}
 	return rollback, nil
