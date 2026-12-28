@@ -7,7 +7,7 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-// HostRequest selects a held change for hosted delivery.
+// HostRequest selects a held change for hosted worker or verdict delivery.
 type HostRequest struct {
 	Root         string
 	Change       string
@@ -29,11 +29,20 @@ type CompleteHostRequest struct {
 	Root         string
 	InvocationID string
 	Bin          string      // Fireweed executable for verification hooks.
-	Outcome      OutcomeKind // Terminal worker outcome reported by the host.
+	Outcome      OutcomeKind // Terminal outcome reported by the host.
 	Session      string      // Fresh session identifier for this delivery.
 	Role         string
 	Model        string
 	Effort       string
+	AuditReply   string // Markdown containing one Audit section for a successful verdict.
+}
+
+// CommandAuditRequest selects one attempt in the approved command audit mode.
+type CommandAuditRequest struct {
+	Root    string
+	Change  string
+	Bin     string
+	Timeout time.Duration
 }
 
 // HostInvocationRequest identifies the delivery for status or cancellation.
@@ -60,11 +69,13 @@ const ActionCancel OutcomeAction = "cancel"
 
 // HostCapabilities are declarations from the coordinator about its host.
 type HostCapabilities struct {
-	FreshHistory      bool
-	Cancellation      bool
-	Models            []string // Exact model selections the host offers.
-	Efforts           []string // Exact effort selections the host offers.
-	WorkspaceConfined bool
+	FreshHistory       bool
+	Cancellation       bool
+	Models             []string // Exact model selections the host offers.
+	Efforts            []string // Exact effort selections the host offers.
+	WorkspaceConfined  bool
+	ToolsDisabled      bool // The host enforces that the auditor has no tools.
+	FilesystemDisabled bool // The host enforces that the auditor has no filesystem access.
 }
 
 type HostResult struct {
@@ -82,7 +93,7 @@ type HostEnvelope struct {
 	Phase          string
 	Role           string
 	Attempt        int
-	Workspace      string
+	Workspace      string // Held checkout for worker deliveries.
 	Alias          string
 	RequiredModel  string
 	RequiredEffort string

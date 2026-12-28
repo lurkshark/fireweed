@@ -76,6 +76,7 @@ func settlementImpl(t *testing.T, f nextFixture) workflow.State {
 
 type settlementCall struct {
 	Completion *runner.CompleteHostRequest
+	Command    *runner.CommandAuditRequest
 	Invocation *runner.HostInvocationRequest
 	Request    *runner.HostRequest
 	Cancel     bool
@@ -103,6 +104,8 @@ func runHostSettlementProcess(t *testing.T) {
 	switch {
 	case call.Completion != nil:
 		reply.Result, err = runner.CompleteHost(ctx, *call.Completion)
+	case call.Command != nil:
+		reply.Result, err = runner.RunCommandAudit(ctx, *call.Command)
 	case call.Request != nil:
 		reply.Delivery, err = runner.RequestHost(ctx, *call.Request)
 	case call.Cancel:

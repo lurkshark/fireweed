@@ -34,6 +34,7 @@ type HostResult = model.HostResult
 type HostEnvelope = model.HostEnvelope
 type HostChecks = model.HostChecks
 type CompleteHostRequest = model.CompleteHostRequest
+type CommandAuditRequest = model.CommandAuditRequest
 type HostInvocationRequest = model.HostInvocationRequest
 type HostSettlement = model.HostSettlement
 
@@ -91,9 +92,14 @@ func RequestHost(ctx context.Context, request HostRequest) (HostResult, error) {
 	return next.RequestHost(ctx, request)
 }
 
-// CompleteHost submits the terminal result of a hosted worker session.
+// CompleteHost submits the terminal result of a hosted worker or audit session.
 func CompleteHost(ctx context.Context, request CompleteHostRequest) (HostSettlement, error) {
 	return next.CompleteHost(ctx, request)
+}
+
+// RunCommandAudit executes one command audit for a held delegated run.
+func RunCommandAudit(ctx context.Context, request CommandAuditRequest) (HostSettlement, error) {
+	return next.RunCommandAudit(ctx, request)
 }
 
 // HostStatus describes a hosted delivery and any recorded settlement.
