@@ -425,11 +425,84 @@ func Test_RUN_111_HostAuditRejectsOutsideSectionsAndWorkerReports(t *testing.T) 
 
 func delegatedCommand(t *testing.T, f nextFixture, verdict, mode string, timeout time.Duration) settlementReply {
 	t.Helper()
+	request := delegatedCommandRequest(t, f, verdict, mode, timeout)
+	return settlementInProcess(t, settlementCall{Command: &request})
+}
+
+func delegatedCommandRequest(t *testing.T, f nextFixture, verdict, mode string, timeout time.Duration) runner.CommandAuditRequest {
+	t.Helper()
 	nextWrite(t, f.logDir, "audit-reply", verdict+"\n")
 	nextWrite(t, f.logDir, "audit-mode", mode+"\n")
-	return settlementInProcess(t, settlementCall{Command: &runner.CommandAuditRequest{
+	return runner.CommandAuditRequest{
 		Root: f.root, Change: nextChange, Bin: "/fixture/host-bin", Timeout: timeout,
-	}})
+	}
+}
+
+func Test_RUN_114_RUN_115_FinalMalformedAuditSavesAndReportsTheAttempt(t *testing.T) {
+	for _, mode := range []string{"verdict", "command"} {
+		t.Run(mode, func(t *testing.T) {
+			f := delegatedAuditFixture(t, mode, 1, 2, 0, "")
+			delegatedAuditReady(t, f)
+			base := nextGit(t, f.root, "rev-parse", "HEAD")
+			var completion *runner.CompleteHostRequest
+			var reply settlementReply
+			var id string
+			if mode == "verdict" {
+				delivery := settlementDispatch(t, delegatedVerdictRequest(f))
+				req := verdictCompletion(f, delivery, "final-malformed-verdict", auditMarkdown(auditValueFinding))
+				completion, id = &req, delivery.Envelope.InvocationID
+				reply = submitHost(t, req)
+				assertHostPromptPathClosed(t, delivery)
+			} else {
+				reply = delegatedCommand(t, f, auditValueFinding, "", 3*time.Second)
+				id = reply.Result.InvocationID
+				assertDelegatedCommandWorkspace(t, f)
+			}
+			cause := (&contracts.MissingAuditExplanationError{}).Error()
+			assertHostExhaustion(t, reply, id, "P09", nextChange, cause, true)
+			if nextGit(t, f.root, "rev-parse", "HEAD") == base {
+				t.Fatal("final malformed audit returned before publishing the block")
+			}
+			assertBlockCommit(t, f.root, "next", nextChange, base)
+			_, saved := auditFormattingDocument(t, nextGit(t, f.root, "show", finalHostAttempt+":"+nextChange))
+			if saved != auditValueFinding {
+				t.Errorf("saved malformed Audit = %q, want %q", saved, auditValueFinding)
+			}
+			lookup := &runner.HostInvocationRequest{Root: f.root, InvocationID: id}
+			assertHostExhaustionReplay(t, f, lookup, completion, "P09", nextChange, cause)
+			if mode == "verdict" {
+				f.noAgent(t)
+			} else if calls := nextInvocations(t, f); len(calls) != 1 || !strings.HasPrefix(calls[0], "audit|") {
+				t.Errorf("command audit and status invoked agents %q, want one audit invocation", calls)
+			}
+			settleCalls(t, f, "evals")
+		})
+	}
+}
+
+func Test_RUN_114_CommandAuditFinishesAnInterruptedFinalBlock(t *testing.T) {
+	f := delegatedAuditFixture(t, "command", 1, 2, 0, "")
+	delegatedAuditReady(t, f)
+	held, err := workflow.Current(f.root, nextChange)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := delegatedCommandRequest(t, f, auditValueFinding, "", 3*time.Second)
+	interruptFinalHostBlock(t, f, held, settlementCall{Command: &request})
+	assertDelegatedCommandWorkspace(t, f)
+
+	resumed := settlementInProcess(t, settlementCall{Command: &request})
+	cause := (&contracts.MissingAuditExplanationError{}).Error()
+	assertHostExhaustion(t, resumed, resumed.Result.InvocationID, "P09", nextChange, cause, true)
+	assertBlockCommit(t, f.root, "next", nextChange, held.Head)
+	_, saved := auditFormattingDocument(t, nextGit(t, f.root, "show", finalHostAttempt+":"+nextChange))
+	if saved != auditValueFinding {
+		t.Errorf("interrupted block saved Audit %q, want %q", saved, auditValueFinding)
+	}
+	if calls := nextInvocations(t, f); len(calls) != 1 || !strings.HasPrefix(calls[0], "audit|") {
+		t.Errorf("command audit recovery invoked agents %q, want only the original audit invocation", calls)
+	}
+	settleCalls(t, f, "evals")
 }
 
 func assertDelegatedCommandWorkspace(t *testing.T, f nextFixture) {
