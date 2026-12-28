@@ -1,6 +1,11 @@
 package model
 
-import "time"
+import (
+	"time"
+
+	"github.com/lurkshark/fireweed/packages/project"
+	"github.com/lurkshark/fireweed/packages/workflow"
+)
 
 // HostRequest selects a held change for hosted delivery.
 type HostRequest struct {
@@ -11,9 +16,47 @@ type HostRequest struct {
 	// the live handoff or requests a new attempt when the phase allows it.
 	InvocationID string
 	// RetryOf identifies the preceding settled verification failure whose
-	// recorded evidence belongs in a new attempt for this phase.
+	// recorded evidence belongs in a new attempt for this phase. When unset,
+	// a retry uses the latest applicable verification failure.
 	RetryOf string
+	// StoppedInvocationID is the host's report that all worker activity for
+	// this earlier delivery has stopped in the checkout.
+	StoppedInvocationID string
 }
+
+// CompleteHostRequest reports the terminal result of one fresh host session.
+type CompleteHostRequest struct {
+	Root         string
+	InvocationID string
+	Bin          string      // Fireweed executable for verification hooks.
+	Outcome      OutcomeKind // Terminal worker outcome reported by the host.
+	Session      string      // Fresh session identifier for this delivery.
+	Role         string
+	Model        string
+	Effort       string
+}
+
+// HostInvocationRequest identifies the delivery for status or cancellation.
+type HostInvocationRequest struct {
+	Root         string
+	InvocationID string
+}
+
+// HostSettlement reports lifecycle metadata for a delivery.
+type HostSettlement struct {
+	InvocationID      string
+	Status            workflow.InvocationStatus
+	Outcome           *PhaseOutcome // Available when a terminal outcome is recorded.
+	Diagnostics       []project.Diagnostic
+	AttemptsRemaining int
+	NextAction        OutcomeAction
+	// NeedsStopReport means replacement delivery requires a host report
+	// confirming the earlier worker has stopped.
+	NeedsStopReport bool
+}
+
+// ActionCancel directs the coordinator to resolve an interrupted settlement.
+const ActionCancel OutcomeAction = "cancel"
 
 // HostCapabilities are declarations from the coordinator about its host.
 type HostCapabilities struct {

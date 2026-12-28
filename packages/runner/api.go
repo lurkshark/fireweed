@@ -33,6 +33,9 @@ type HostCapabilities = model.HostCapabilities
 type HostResult = model.HostResult
 type HostEnvelope = model.HostEnvelope
 type HostChecks = model.HostChecks
+type CompleteHostRequest = model.CompleteHostRequest
+type HostInvocationRequest = model.HostInvocationRequest
+type HostSettlement = model.HostSettlement
 
 const (
 	OutcomeLaunchFailure       = model.OutcomeLaunchFailure
@@ -52,6 +55,7 @@ const (
 	ActionApplied       = model.ActionApplied
 	ActionBlocked       = model.ActionBlocked
 	ActionStop          = model.ActionStop
+	ActionCancel        = model.ActionCancel
 
 	RunCompleted   = model.RunCompleted
 	RunMaxReached  = model.RunMaxReached
@@ -85,6 +89,21 @@ func ReviewChallenge(ctx context.Context, request ReviewChallengeRequest) (Revie
 // RequestHost prepares or recovers one hosted attempt for the coordinator.
 func RequestHost(ctx context.Context, request HostRequest) (HostResult, error) {
 	return next.RequestHost(ctx, request)
+}
+
+// CompleteHost submits the terminal result of a hosted worker session.
+func CompleteHost(ctx context.Context, request CompleteHostRequest) (HostSettlement, error) {
+	return next.CompleteHost(ctx, request)
+}
+
+// HostStatus describes a hosted delivery and any recorded settlement.
+func HostStatus(ctx context.Context, request HostInvocationRequest) (HostSettlement, error) {
+	return next.HostStatus(ctx, request)
+}
+
+// CancelHost invalidates a delivery or resolves an interrupted settlement.
+func CancelHost(ctx context.Context, request HostInvocationRequest) (HostSettlement, error) {
+	return next.CancelHost(ctx, request)
 }
 
 func IsUsageStop(err error) bool {
