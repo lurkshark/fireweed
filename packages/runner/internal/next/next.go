@@ -334,6 +334,14 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, ex
 		if state.Change.Path == "" {
 			state.Change.Path = approved.Path
 		}
+		record, found, lookupErr := workflow.Invocation(approved.Snapshot.Root, "")
+		if lookupErr != nil {
+			return state, execution, false, lookupErr
+		}
+		if found {
+			return state, execution, false, hostPrecondition(record.Change,
+				"invocation %q is %s. Inspect and resolve the hosted handoff before using Next", record.ID, record.Status)
+		}
 		if code, _, _ := contracts.ErrorCode(err); code == "P06" {
 			pending, pendingErr := workflow.PendingReplay(approved.Snapshot.Root, approved.Path)
 			if pendingErr != nil {

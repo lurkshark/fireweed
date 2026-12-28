@@ -462,6 +462,33 @@ When an observer is supplied, Run MUST deliver each verification record
 once before the next agent invocation or return. The ordered records MUST
 match the returned history, including when the run stops early.
 
+### RUN-100
+RequestHost MUST reject a change absent from both the local and shared base
+with P01, satisfying IsApprovalRequired, before reserving an invocation or
+creating a payload. It MUST likewise refuse challenge review and pending
+corrections or replays with P01 naming the supported path.
+
+### RUN-101
+RequestHost MUST require explicit host support for fresh history,
+cancellation and any required model and effort before delivering a worker
+prompt. It MUST refuse disabled delegation, missing required support or
+unsupported execution policies with a named remedy and no dispatch. It MUST
+report host declarations, including whether workers are confined to the
+workspace, separately from checked facts.
+
+### RUN-102
+A worker payload MUST contain the approved evals or impl context and
+permitted zones for the held checkout, respecting context mode, findings,
+retry evidence and prompt budget. RequestHost MUST supply the full payload
+without putting it in argv or environment. An over-budget prompt MUST stop
+before dispatch without truncation.
+
+### RUN-103
+RequestHost MUST recover the same live request and original bytes after
+restart without launching a worker. It MUST refuse changed protected
+inputs or damaged payloads without refreshing the deadline. It MUST refuse to
+redeliver a cancelled or settled payload without disturbing worker edits.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are
