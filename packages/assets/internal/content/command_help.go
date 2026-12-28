@@ -653,6 +653,192 @@ Example
 ` + automaticContextHelp + `
 See fireweed help next for single-change execution.
 `,
+	"delegate": `Coordinate fresh host sessions for one approved, held change. The coordinator
+dispatches work, and Fireweed checks the result and owns phase transitions.
+
+Usage
+  fireweed delegate status <change> [--json]
+  fireweed delegate request <change> [--json]
+  fireweed delegate complete <id> [--json]
+  fireweed delegate cancel <id> [--json]
+  fireweed delegate audit <change> [--json]
+
+Use a change slug, filename, or repository-relative path for <change>. Use the
+invocation ID returned by request or status for <id>.
+
+  status    Inspect the recorded phase, invocation, remaining attempts and
+            next action from the same checkout. Read-only.
+  request   Read one JSON object with host capabilities from stdin. Return the
+            coordinator envelope and a local file path for the role payload.
+  complete  Read one JSON object with the session facts and outcome from stdin.
+            Report the session ID, role, actual model and effort, and terminal
+            outcome. Include Audit Markdown only for a successful verdict session.
+  cancel    Invalidate an outstanding invocation or resolve an interrupted
+            completion. Inspect the returned action to see what work remains.
+  audit     Run one restricted command audit when selected by configuration.
+
+Example
+  fireweed delegate status add-balance --json
+
+Manual and delegated work
+In the manual path, fireweed start claims the change and assigns spec IDs.
+Use fireweed context to supply the current step and fireweed verify for
+feedback as needed. The controller runs fireweed done for full verification
+and Fireweed records the phase commit when the step passes. Use delegate for
+a durable dispatch ID, host capability checks and duplicate delivery handling.
+
+Delegate makes dispatch resumable by invocation ID. If a completion reply
+is lost, use status to recover the recorded result. Exact duplicate delivery
+returns that result without running verification again.
+
+Approved configuration in fireweed.yaml
+
+  agent:
+    default: writer
+    commands:
+      writer: [local-worker, "{prompt_file}"]
+      critic: [local-auditor, "{prompt_file}"]
+    host:
+      worker: {model: example}
+      audit: {model: example}
+  audit: {enabled: true, agent: critic}
+
+Replace the example model and commands with your approved selections. A host
+can launch the worker directly. The command aliases are available to next,
+run, doctor and drill. Omit agent.host.audit to select the command auditor.
+When audit is due in that mode, use fireweed delegate audit <change> once and
+inspect the result. Fireweed invokes the configured audit.agent in its
+restricted audit workspace.
+
+Codex coordinator loop (pseudocode)
+
+  fireweed start <change> once for the approved change
+  repeat:
+    inspect fireweed delegate status <change> --json for this run
+    stop on applied, blocked, owner review, a clean time or usage stop,
+      uncertainty or loss of authority
+    if an invocation is pending:
+      reconnect to the recorded session and deliver its terminal result
+      if it cannot be reconnected, follow cancellation and recovery below
+      continue with status
+    if command audit is due:
+      run fireweed delegate audit <change> --json once
+    otherwise, when status calls for a hosted attempt:
+      send host capabilities on stdin to fireweed delegate request <change> --json
+      save the invocation ID outside the checkout before launching the session
+      read the role payload file and start only the selected role as described below
+      save the host session identifier with the invocation ID immediately after launch
+      wait for the session to finish or stop it at the invocation deadline
+      submit the session facts and outcome to fireweed delegate complete <id> --json on stdin
+    follow the returned action, or inspect delegate status after a failed call
+    honor the remaining attempts and any stop for the owner
+
+Use an empty-history Codex session with the required model and effort for each
+attempt. Start it independently of the current chat. Keep the coordinator's
+conversation and control envelope out of every role session.
+
+The worker receives its role payload, the held checkout and the permitted
+tools. The payload provides the change, projected spec, retained interface,
+SYSTEM.md, phase playbook, zone limits and any retry feedback. The worker
+leaves its edits in the checkout and reports its outcome to the coordinator.
+The coordinator alone submits completion and Fireweed decides whether the
+phase advances.
+
+The auditor receives only the self-contained audit payload as text. It contains
+the change, projected spec, target module evals, audit playbook and verdict
+instructions, with any applicable audit feedback. Pass the packet contents
+and disable tools and filesystem access for that session. A file path is
+insufficient for delivery, and instructions in a shared checkout cannot
+enforce the auditor's read boundary. The auditor returns only a Markdown
+section beginning with ## Audit. The host reports the session facts and
+outcome separately from the verdict.
+
+Example round with five fresh sessions
+
+  A  Evals worker writes the initial tests. Fireweed checks fail-first evidence.
+  B  Audit session returns a finding for LED-002 with the exact clause.
+
+     ## Audit
+     - LED-002: "A withdrawal MUST reject an overdraft." — No eval asserts rejection when a withdrawal exceeds the balance.
+
+  C  Evals worker gets that finding in the next payload and adds the assertion.
+  D  Re-audit is narrowed to the IDs with prior findings, here LED-002 only.
+     On a pass it returns the full required Checked IDs list, including IDs
+     that already passed.
+
+     ## Audit
+     No findings
+     Checked IDs: LED-001, LED-002
+
+  E  After the pass, the impl worker receives the implementation payload.
+
+If verification fails and the returned action permits a retry, request a new
+session. Fireweed supplies the applicable verification feedback in its payload.
+
+What the host declares and what Fireweed checks
+The host claims fresh history, available model and effort settings,
+cancellation support and enforced tool and filesystem limits. Fresh history
+describes the session input. It says nothing about provider data retention.
+Worker confinement is an optional host claim. Fireweed checks approved inputs,
+checkout zone edits and phase transitions. Zone checks inspect the checkout and
+cannot restrict what a worker reads or writes elsewhere.
+
+Fireweed refuses the request before dispatch if required host capabilities
+are missing. Stop if your host cannot disable tools and file access for a
+hosted audit, or cannot meet the required settings for the selected role.
+Doctor agent probes, drills and challenge review are command-only. Use the
+configured commands for those operations and next for reviewed eval
+correction or replay.
+
+Cancellation and owner recovery
+On restart, use delegate status before starting a session. If the coordinator
+stopped between launch and recording the session identifier, find any session
+started for that invocation ID and stop it. Confirm the old session has
+terminated before requesting replacement work. Use delegate cancel to
+invalidate the old ID and supply the confirmed stop for it on the next request
+if status requires that report. Cancellation in Fireweed invalidates delivery.
+The host is responsible for stopping the session and its activity.
+
+Fireweed binds each invocation to its checkout, claim, run and phase. It
+rejects stale completion for a cancelled, expired or mismatched invocation.
+Inspect delegate status from the original checkout to reconcile the recorded
+result and next action. Take blocked work and review stops to the owner. See
+fireweed help recover for explicitly restoring a blocked attempt.
+
+Allow delegate complete the full verification time. If the host has a short
+foreground command limit, run completion in the background and collect its
+exit status and output when it finishes. If the process is killed during
+verification, delegate status reports interrupted completion. The owner
+resolves it with delegate cancel after confirming completion has stopped,
+then inspects status again before resuming.
+
+Offline transfer and restart example
+In this offline example, a fake host receives a role payload containing a
+2 MiB fixture file. The coordinator then cancels the invocation and resumes
+the held change. In an approved local test checkout, use full context for
+a fixture that includes the file in its prompt. Set payload_path from the
+request result and use a received_path outside the checkout. Stream via
+stdin and compare the bytes at the receiver with the source payload.
+
+  cat < "$payload_path" > "$received_path"
+  cmp "$payload_path" "$received_path"
+
+Leave the fake session waiting after receipt. Restart the coordinator, recover
+the pending ID with delegate status, stop the fake session and confirm it has
+exited. Cancel the invocation with delegate cancel <id>, inspect status and
+resume by requesting a fresh invocation if allowed. Send any required stop
+confirmation with the request. The replacement receives its own payload file.
+
+Clone lifetime
+Claims, invocations, saved attempts and uncommitted edits exist only in the
+local clone and are lost with its container. A new clone can resume only from
+pushed phase commits. Fireweed never pushes. Push those commits only with the
+owner's instruction.
+
+See fireweed help start, fireweed help context, fireweed help verify and
+fireweed help done for the manual path. See fireweed help next for command
+execution and fireweed playbook audit for the restricted audit instructions.
+`,
 	"release": `Drop a change claim held by this worktree. Requires a Git project. Working
 files, recorded change state, and HEAD stay as they are. Runs no hooks or agents.
 

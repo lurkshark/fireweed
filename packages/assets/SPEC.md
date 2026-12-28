@@ -413,6 +413,25 @@ Help MUST list decisions and its command page MUST show module lookup by
 spec ID and by origin, describing shared, unscoped and superseded results
 and how to inspect full context.
 
+### AST-098
+CommandHelp for delegate MUST contrast manual start, context, verify and
+done with resumable dispatch. It MUST show a Codex coordinator loop for
+a findings round and re-audit, specifying exactly what each session
+receives and returns. It MUST describe the command auditor alternative.
+
+### AST-099
+The guide MUST distinguish host claims about fresh history and tool limits
+from Fireweed input, zone and transition checks. It MUST explain refusal,
+interruption, stale completion and owner recovery. It MUST identify the
+command-only scope of doctor, drills and challenge review.
+
+### AST-100
+The guide MUST state that claims, invocations, saved attempts and
+uncommitted edits exist only in the local clone and are lost with its
+container. It MUST explain that a new clone can resume only from pushed phase
+commits and that Fireweed never pushes. It MUST tell coordinators to allow
+delegate complete the full verification time.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

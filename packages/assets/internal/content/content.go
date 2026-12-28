@@ -33,7 +33,7 @@ Authoring     new-module, new-change, stamp
 Reading       list, status, show, decisions, modules, context
 Checks        check, coverage, check-commits, ci, pr-body
 Lifecycle     start, recover, verify, done, next, run, release, commits, abandon,
-              review-challenge
+              review-challenge, delegate
 Regeneration  drill
 Maintenance   cache, gc, migrate, agents-md
 Information   help, version, explain, playbook
