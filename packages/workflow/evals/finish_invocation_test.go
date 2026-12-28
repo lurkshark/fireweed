@@ -180,7 +180,7 @@ func Test_FLOW_179_ReservationExcludesUnrelatedDoneAndBlock(t *testing.T) {
 	}
 }
 
-func Test_FLOW_179_FinishRefusesExpiredCancelledAndReleasedDelivery(t *testing.T) {
+func Test_FLOW_179_FLOW_185_FinishRefusesExpiredCancelledAndReleasedDelivery(t *testing.T) {
 	for _, how := range []string{"expiry", "cancel", "release"} {
 		t.Run(how, func(t *testing.T) {
 			f := newFinishFixture(t, "evals")

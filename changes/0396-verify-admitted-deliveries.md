@@ -1,5 +1,7 @@
 ---
 module: workflow
+phase: audit
+run: 20261228T225823-ffd3f0669d8eef8a0ace1992
 ---
 
 ## Motivation
@@ -16,7 +18,7 @@ invocation record is the last time to submit a result.
 
 ## Added
 
-### new:admitted-verification
+### FLOW-185
 FinishInvocation MUST apply the invocation deadline when it admits a
 submission. After admitting a success it MUST continue verification and the
 phase transition past that deadline, passing the reserved timeout to Done.
@@ -28,7 +30,7 @@ It MUST NOT record a verification failure because the deadline passed.
 
 ## Decisions
 
-- @spec(new:admitted-verification) The invocation deadline limits the host session. Verification keeps the hook timeouts that Done already applies, so an admitted result needs no second deadline.
+- @spec(FLOW-185) The invocation deadline limits the host session. Verification keeps the hook timeouts that Done already applies, so an admitted result needs no second deadline.
 
 ## Notes
 
@@ -50,3 +52,13 @@ The deadline is applied in `finishInvocation` in
 `internal/lifecycle/finish_invocation.go` and again in `checkPublication` in
 `internal/lifecycle/invocation_completion.go`. Keep the approved playbook
 check in `checkPublication`.
+
+The FLOW-185 eval holds the alpha hook open across the submission deadline.
+On the baseline it reproduces C11 (`context deadline exceeded`), a recorded
+`verification_failed` outcome, and acceptance of a competing reservation.
+The reserved hook timeout, caller cancellation, and late-delivery refusal
+checks pass on the baseline.
+## Provenance
+
+- evals 2026-12-28T23:05:04.144072285Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=427 failing=1 passing=426
+
