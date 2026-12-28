@@ -58,20 +58,23 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 			return result, hostUnavailable(record)
 		}
 	}
-	state, err := hostedWorkerState(request.Root, request.Change)
+	state, err := delegatedState(repo.Root, request.Change)
 	if err != nil {
 		return result, err
 	}
 	if err := requireApproval(ctx, state.Snapshot, state.Change.Path); err != nil {
 		return result, err
 	}
-	role, err := hostedWorkerPolicy(state.Snapshot.Config, request.Capabilities)
+	role, err := hostedRolePolicy(state, request.Capabilities)
 	if err != nil {
 		return result, err
 	}
 	promptPolicy, err := policy.PromptPolicy(state.Snapshot.Config)
 	if err != nil {
 		return result, err
+	}
+	if state.Phase == "audit" {
+		promptPolicy.Mode = "full"
 	}
 	if record.ID != "" {
 		delivery, err := recoverHost(ctx, repo, state, role, promptPolicy, request, record)
@@ -84,19 +87,41 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 		return delivery, nil
 	}
 
-	protected, err := hostProtectedInputs(state)
-	if err != nil {
-		return result, err
-	}
 	retry, err := hostRetry(repo, state, history, request.RetryOf)
 	if err != nil {
 		return result, err
 	}
-	base, feedback, err := hostPrompt(repo, state, retry, promptPolicy.Mode)
-	if err != nil {
-		return result, err
+	metadata := hostPayloadMetadata{
+		RetryOf: retry.ID, ContextMode: promptPolicy.Mode, Model: role.Model, Effort: role.Effort,
 	}
-	prompt := base + feedback
+	var prompt string
+	if state.Phase == "audit" {
+		input, err := prepareAuditInput(state, promptPolicy.Mode)
+		if err != nil {
+			return result, err
+		}
+		feedback, repair, err := auditRetry(repo, state, retry)
+		if err != nil {
+			return result, err
+		}
+		if repair != nil {
+			metadata.AuditRepair = repair.Findings
+		}
+		metadata.Protected = hostDigest([]byte(input.prompt))
+		prompt = auditPrompt(input.prompt+hostAuditReplyInstructions, feedback, repair)
+		metadata.BaseBytes = len(prompt)
+	} else {
+		protected, err := hostProtectedInputs(state)
+		if err != nil {
+			return result, err
+		}
+		base, feedback, err := hostPrompt(repo, state, retry, promptPolicy.Mode)
+		if err != nil {
+			return result, err
+		}
+		metadata.Protected, metadata.BaseBytes = protected, len(base)
+		prompt = base + feedback
+	}
 	if err := promptPolicy.CheckSize(state.Phase, len(prompt)); err != nil {
 		return result, err
 	}
@@ -110,31 +135,9 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	if ctx.Err() != nil {
 		return result, context.Cause(ctx)
 	}
-	metadata := hostPayloadMetadata{
-		BaseBytes: len(base), Protected: protected, RetryOf: retry.ID, ContextMode: promptPolicy.Mode,
-		Model: role.Model, Effort: role.Effort,
-	}
-	promptID, payload, discard, err := saveHostPayload(repo, metadata, prompt)
+	record, payload, err := reserveHostInvocation(repo, state, role, metadata, prompt, retry, timeout)
 	if err != nil {
 		return result, err
-	}
-	record, err = workflow.ReserveInvocation(workflow.ReserveInvocationRequest{
-		Root: repo.Root, Change: state.Change.Path, ClaimOID: state.ClaimOID,
-		Role: "worker", AgentAlias: role.Alias, PromptID: promptID,
-		AttemptLimit: policy.Attempts(state.Snapshot.Config), Timeout: timeout,
-	})
-	if err != nil {
-		cleanup := discard()
-		// Workflow checks the persistent allowance, including audit returns
-		// and any reopening by Recover.
-		if code, _, _ := contracts.ErrorCode(err); code == "P01" && err.Error() == state.Phase+" invocation allowance exhausted" {
-			var failure *project.Diagnostic
-			if retry.Outcome != nil {
-				failure = retry.Outcome.Failure
-			}
-			err = blockHostExhaustion(state, failure)
-		}
-		return result, policy.WithSecondary(err, cleanup)
 	}
 	if err := history.remember(repo, record, promptPolicy.Mode, len(prompt)); err != nil {
 		return result, err
@@ -148,7 +151,39 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	return hostDelivery(record, role, promptPolicy.Mode, request.Capabilities, payload, len(prompt)), nil
 }
 
-func hostedWorkerState(root, change string) (workflow.State, error) {
+func reserveHostInvocation(repo gitstore.Repository, state workflow.State, role project.HostRole, metadata hostPayloadMetadata, prompt string, retry workflow.InvocationRecord, timeout time.Duration) (workflow.InvocationRecord, string, error) {
+	promptID, payload, discard, err := saveHostPayload(repo, metadata, prompt)
+	if err != nil {
+		return workflow.InvocationRecord{}, "", err
+	}
+	record, err := workflow.ReserveInvocation(workflow.ReserveInvocationRequest{
+		Root: repo.Root, Change: state.Change.Path, ClaimOID: state.ClaimOID,
+		Role: delegatedRole(state.Phase), AgentAlias: role.Alias, PromptID: promptID,
+		AttemptLimit: policy.Attempts(state.Snapshot.Config), Timeout: timeout,
+	})
+	if err != nil {
+		cleanup := discard()
+		// Workflow owns the persistent allowance and reopening after Recover.
+		if code, _, _ := contracts.ErrorCode(err); code == "P01" && err.Error() == state.Phase+" invocation allowance exhausted" {
+			var failure *project.Diagnostic
+			if retry.Outcome != nil {
+				failure = retry.Outcome.Failure
+			}
+			err = blockHostExhaustion(state, failure)
+		}
+		return record, "", policy.WithSecondary(err, cleanup)
+	}
+	return record, payload, nil
+}
+
+func delegatedRole(phase string) string {
+	if phase == "audit" {
+		return "audit"
+	}
+	return "worker"
+}
+
+func delegatedState(root, change string) (workflow.State, error) {
 	state, err := workflow.Current(root, change)
 	if err != nil {
 		if code, _, _ := contracts.ErrorCode(err); code == "P06" {
@@ -168,46 +203,70 @@ func hostedWorkerState(root, change string) (workflow.State, error) {
 	if _, correcting := state.Change.Document.Frontmatter["eval_correction"]; correcting {
 		return state, hostPrecondition(state.Change.Path, "a reviewed eval correction is pending. Use Next")
 	}
-	if state.Phase != "evals" && state.Phase != "impl" {
-		return state, hostPrecondition(state.Change.Path, "hosted worker delivery does not support phase %s. Use Next", state.Phase)
+	if state.Phase != "evals" && state.Phase != "impl" && state.Phase != "audit" {
+		return state, hostPrecondition(state.Change.Path, "delegation does not support phase %s. Use Next", state.Phase)
 	}
 	return state, nil
 }
 
-func hostedWorkerPolicy(config map[string]any, capabilities model.HostCapabilities) (project.HostRole, error) {
+func hostedRolePolicy(state workflow.State, capabilities model.HostCapabilities) (project.HostRole, error) {
+	config := state.Snapshot.Config
 	host, err := project.ResolveHostPolicy(config)
-	role := host.Worker
 	if err != nil {
-		return role, err
+		return project.HostRole{}, err
 	}
 	if !host.Enabled {
-		return role, hostPrecondition("agent.host.worker", "worker delegation is disabled. Enable agent.host.worker in the approved configuration or use Next")
+		return project.HostRole{}, hostPrecondition("agent.host.worker", "delegation is disabled. Enable agent.host.worker in the approved configuration or use Next")
 	}
-	wrap, err := invoke.Strings(invoke.Mapping(config["agent"])["wrap"])
-	if err != nil {
-		return role, contracts.CodedError{Code: "C01", Subject: "agent.wrap", Cause: err}
-	}
-	build, err := project.ResolveBuildPolicy(config)
-	if err != nil {
+	role := host.Worker
+	setting := "agent.host.worker"
+	if state.Phase == "audit" {
+		setting = "agent.host.audit"
+		role = host.Auditor
+		switch host.AuditDelivery {
+		case project.AuditCommand:
+			return role, hostPrecondition(setting, "the approved delegation requires command audit. Use RunCommandAudit")
+		case project.AuditToolFree:
+			if !capabilities.ToolsDisabled || !capabilities.FilesystemDisabled {
+				return role, hostPrecondition(setting, "audit requires enforced absence of tools and filesystem access. Choose a host that enforces both")
+			}
+		default:
+			return role, hostPrecondition(setting, "audit delivery is disabled. Check the approved audit configuration")
+		}
+	} else if err := checkWorkerPolicies(config); err != nil {
 		return role, err
 	}
 	switch {
-	case len(wrap) > 0:
-		return role, hostPrecondition("agent.wrap", "hosted workers cannot enforce agent.wrap. Use Next to run the approved wrapper")
-	case len(build.Env) > 0:
-		return role, hostPrecondition("build.env", "hosted workers cannot enforce build.env. Use Next to apply the approved environment")
-	case build.Cache != nil:
-		return role, hostPrecondition("build.cache", "hosted workers cannot enforce build.cache. Use Next to use the approved cache")
 	case !capabilities.FreshHistory:
-		return role, hostPrecondition("agent.host.worker", "fresh history support is required. Choose a host that starts a fresh session per attempt")
-	case !capabilities.Cancellation:
-		return role, hostPrecondition("agent.host.worker", "cancellation support is required. Choose a host that can cancel a worker")
+		return role, hostPrecondition(setting, "fresh history support is required. Choose a host that starts a fresh session per attempt")
+	case state.Phase != "audit" && !capabilities.Cancellation:
+		return role, hostPrecondition(setting, "cancellation support is required. Choose a host that can cancel a session")
 	case role.Model != "" && !slices.Contains(capabilities.Models, role.Model):
-		return role, hostPrecondition("agent.host.worker.model", "the host does not offer the required model %q. Choose a host that offers it", role.Model)
+		return role, hostPrecondition(setting+".model", "the host does not offer the required model %q. Choose a host that offers it", role.Model)
 	case role.Effort != "" && !slices.Contains(capabilities.Efforts, role.Effort):
-		return role, hostPrecondition("agent.host.worker.effort", "the host does not offer the required effort %q. Choose a host that offers it", role.Effort)
+		return role, hostPrecondition(setting+".effort", "the host does not offer the required effort %q. Choose a host that offers it", role.Effort)
 	}
 	return role, nil
+}
+
+func checkWorkerPolicies(config map[string]any) error {
+	wrap, err := invoke.Strings(invoke.Mapping(config["agent"])["wrap"])
+	if err != nil {
+		return contracts.CodedError{Code: "C01", Subject: "agent.wrap", Cause: err}
+	}
+	build, err := project.ResolveBuildPolicy(config)
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(wrap) > 0:
+		return hostPrecondition("agent.wrap", "hosted workers cannot enforce agent.wrap. Use Next to run the approved wrapper")
+	case len(build.Env) > 0:
+		return hostPrecondition("build.env", "hosted workers cannot enforce build.env. Use Next to apply the approved environment")
+	case build.Cache != nil:
+		return hostPrecondition("build.cache", "hosted workers cannot enforce build.cache. Use Next to use the approved cache")
+	}
+	return nil
 }
 
 func recoverHost(ctx context.Context, repo gitstore.Repository, state workflow.State, role project.HostRole, promptPolicy policy.Prompt, request model.HostRequest, record workflow.InvocationRecord) (model.HostResult, error) {
@@ -215,8 +274,8 @@ func recoverHost(ctx context.Context, repo gitstore.Repository, state workflow.S
 	if !time.Now().Before(record.Deadline) {
 		return result, hostPrecondition(state.Change.Path, "invocation %q is no longer pending. Inspect its status", record.ID)
 	}
-	if !matchesHostedWorker(state, record) || record.AgentAlias != role.Alias {
-		return result, hostPrecondition(state.Change.Path, "invocation %q does not match the held worker phase. Inspect its status", record.ID)
+	if !matchesHostInvocation(state, record) || record.AgentAlias != role.Alias {
+		return result, hostPrecondition(state.Change.Path, "invocation %q does not match the held phase. Inspect its status", record.ID)
 	}
 	metadata, prompt, payload, err := readHostPayload(repo, record, deliveryPrompt)
 	if err != nil {
@@ -225,12 +284,8 @@ func recoverHost(ctx context.Context, repo gitstore.Repository, state workflow.S
 	if request.RetryOf != "" && request.RetryOf != metadata.RetryOf {
 		return result, hostPrecondition(state.Change.Path, "invocation %q is already pending. Reconnect to it or settle it before retrying", record.ID)
 	}
-	protected, err := hostProtectedInputs(state)
-	if err != nil {
+	if err := checkHostInputs(state, metadata); err != nil {
 		return result, err
-	}
-	if protected != metadata.Protected {
-		return result, hostPrecondition(state.Change.Path, "protected worker inputs changed since dispatch. Restore the approved inputs and reconnect")
 	}
 	if ctx.Err() != nil {
 		return result, context.Cause(ctx)
@@ -254,13 +309,13 @@ func requirePendingHost(root string, record workflow.InvocationRecord) error {
 	return nil
 }
 
-func matchesHostedWorker(state workflow.State, record workflow.InvocationRecord) bool {
+func matchesHostInvocation(state workflow.State, record workflow.InvocationRecord) bool {
 	return sameHostSequence(state, record) && record.ClaimOID == state.ClaimOID
 }
 
 func sameHostSequence(state workflow.State, record workflow.InvocationRecord) bool {
 	return record.Worktree == state.Snapshot.Root && record.Run == state.Run && record.Change == state.Change.Path &&
-		record.Phase == state.Phase && record.Role == "worker" && record.PhaseBase == state.PhaseBase
+		record.Phase == state.Phase && record.Role == delegatedRole(state.Phase) && record.PhaseBase == state.PhaseBase
 }
 
 func hostRetry(repo gitstore.Repository, state workflow.State, history hostHistory, retryOf string) (workflow.InvocationRecord, error) {
@@ -283,7 +338,7 @@ func hostRetry(repo gitstore.Repository, state workflow.State, history hostHisto
 		break
 	}
 	if retryOf != "" {
-		return workflow.InvocationRecord{}, hostPrecondition(state.Change.Path, "retry requires the latest settled verification failure for this held worker phase")
+		return workflow.InvocationRecord{}, hostPrecondition(state.Change.Path, "retry requires the latest settled verification failure for this held phase")
 	}
 	return workflow.InvocationRecord{}, nil
 }
@@ -304,12 +359,40 @@ func hostPrompt(repo gitstore.Repository, state workflow.State, retry workflow.I
 	return prompt[:metadata.BaseBytes], verificationFeedback(retry.Outcome.Result, errors.New(retry.Outcome.Failure.Message)), nil
 }
 
+func checkHostInputs(state workflow.State, metadata hostPayloadMetadata) error {
+	var protected string
+	if state.Phase == "audit" {
+		if err := checkHostZones(state); err != nil {
+			return err
+		}
+		input, err := prepareAuditInput(state, "full")
+		if err != nil {
+			return err
+		}
+		protected = hostDigest([]byte(input.prompt))
+	} else {
+		var err error
+		protected, err = hostProtectedInputs(state)
+		if err != nil {
+			return err
+		}
+	}
+	if protected != metadata.Protected {
+		return hostPrecondition(state.Change.Path, "protected %s inputs changed since dispatch. Restore the approved inputs and reconnect", delegatedRole(state.Phase))
+	}
+	return nil
+}
+
 func hostDelivery(record workflow.InvocationRecord, role project.HostRole, mode string, declared model.HostCapabilities, payload string, size int) model.HostResult {
 	declared.Models, declared.Efforts = slices.Clone(declared.Models), slices.Clone(declared.Efforts)
+	var workspace string
+	if record.Role == "worker" {
+		workspace = record.Worktree
+	}
 	return model.HostResult{
 		Envelope: model.HostEnvelope{
 			InvocationID: record.ID, Run: record.Run, Change: record.Change, Phase: record.Phase,
-			Role: record.Role, Attempt: record.Attempt, Workspace: record.Worktree, Alias: record.AgentAlias,
+			Role: record.Role, Attempt: record.Attempt, Workspace: workspace, Alias: record.AgentAlias,
 			RequiredModel: role.Model, RequiredEffort: role.Effort, ContextMode: mode, PromptBytes: size,
 			Deadline: record.Deadline, PermittedOperations: []string{"status", "complete", "cancel"},
 			Declared: declared, Checked: model.HostChecks{ApprovedChange: true, ProtectedInputs: true},

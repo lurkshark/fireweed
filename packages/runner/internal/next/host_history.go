@@ -15,6 +15,7 @@ import (
 // Workflow records attempts and outcomes. This journal follows delivered
 // prompts across claims and runs in the same checkout.
 type hostDeliveryState struct {
+	Command     *commandAuditOutcome
 	ID          string
 	PhaseBase   string
 	Closed      bool
@@ -58,7 +59,7 @@ func lockHostWorktree(repo gitstore.Repository) (func(), error) {
 	if err != nil {
 		lock.Close()
 		if errors.Is(err, syscall.EWOULDBLOCK) {
-			return nil, hostPrecondition(repo.Root, "a hosted worker or queue operation is in progress")
+			return nil, hostPrecondition(repo.Root, "a delegated invocation or queue operation is in progress")
 		}
 		return nil, err
 	}
@@ -131,7 +132,7 @@ func (delivery *hostDeliveryState) close(repo gitstore.Repository, record workfl
 	switch record.Status {
 	case workflow.InvocationConsumed, workflow.InvocationExpired, workflow.InvocationCancelled:
 		delivery.Closed = true
-		delivery.NeedsStop = record.Status != workflow.InvocationConsumed
+		delivery.NeedsStop = record.Status != workflow.InvocationConsumed && delivery.Command == nil
 	}
 	return nil
 }

@@ -15,14 +15,14 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-func hostProtectedInputs(state workflow.State) (string, error) {
+func checkHostZones(state workflow.State) error {
 	if state.Head != state.PhaseBase {
-		return "", hostPrecondition(state.Change.Path, "HEAD changed from the approved phase base. Restore the held base before requesting a hosted worker")
+		return hostPrecondition(state.Change.Path, "HEAD changed from the approved phase base. Restore the held base before requesting a hosted invocation")
 	}
 	root, change := state.Snapshot.Root, state.Change
 	edits, err := gitstore.Changes(root, state.PhaseBase)
 	if err != nil {
-		return "", err
+		return err
 	}
 	edits = slices.DeleteFunc(edits, func(edit gitstore.Change) bool {
 		return strings.HasPrefix(edit.Path, ".fireweed/runs/") &&
@@ -47,8 +47,16 @@ func hostProtectedInputs(state workflow.State) (string, error) {
 	}
 	if diagnostics := checks.Zones(zone); len(diagnostics) > 0 {
 		d := diagnostics[0]
-		return "", contracts.CodedError{Code: d.Code, Subject: d.Path, Cause: fmt.Errorf("%s. Restore the approved inputs before requesting a hosted worker", d.Message)}
+		return contracts.CodedError{Code: d.Code, Subject: d.Path, Cause: fmt.Errorf("%s. Restore the approved inputs before requesting a hosted invocation", d.Message)}
 	}
+	return nil
+}
+
+func hostProtectedInputs(state workflow.State) (string, error) {
+	if err := checkHostZones(state); err != nil {
+		return "", err
+	}
+	root, change := state.Snapshot.Root, state.Change
 	// Fingerprint the context files explicitly, including an ignored playbook
 	// override that would be absent from Git's changed-path listing.
 	var inputs []string

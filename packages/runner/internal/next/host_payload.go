@@ -11,11 +11,14 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/lurkshark/fireweed/packages/contracts"
 	"github.com/lurkshark/fireweed/packages/gitstore"
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
 type hostPayloadMetadata struct {
+	Command     bool
+	AuditRepair []contracts.AuditFindingIdentity
 	BaseBytes   int
 	Protected   string
 	RetryOf     string
@@ -55,9 +58,11 @@ func saveHostPayload(repo gitstore.Repository, metadata hostPayloadMetadata, pro
 	if err != nil {
 		return "", "", discard, err
 	}
-	payload = filepath.Join(dir, "prompt")
-	if err := os.WriteFile(payload, []byte(prompt), 0600); err != nil {
-		return "", "", discard, err
+	if !metadata.Command {
+		payload = filepath.Join(dir, deliveryPrompt)
+		if err := os.WriteFile(payload, []byte(prompt), 0600); err != nil {
+			return "", "", discard, err
+		}
 	}
 	if err := os.WriteFile(filepath.Join(dir, "metadata.json"), data, 0600); err != nil {
 		return "", "", discard, err
@@ -129,7 +134,7 @@ func closeHostPayload(repo gitstore.Repository, record workflow.InvocationRecord
 		return damagedHostPayload(record)
 	}
 	prompt := filepath.Join(dir, deliveryPrompt)
-	if record.Outcome != nil && record.Outcome.Disposition == workflow.InvocationVerificationFailed {
+	if record.Role == "worker" && record.Outcome != nil && record.Outcome.Disposition == workflow.InvocationVerificationFailed {
 		// Keep the sequence context privately for a retry, at a different path
 		// from the one returned to the coordinator.
 		err = os.Rename(prompt, filepath.Join(dir, retryPrompt))

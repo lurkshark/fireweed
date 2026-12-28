@@ -525,6 +525,38 @@ MUST distinguish waiting for a host from an interrupted settlement.
 CancelHost MUST invalidate outstanding delivery without clearing spent
 attempts or reporting remote process termination as verified.
 
+### RUN-109
+Hosted audit MUST require fresh history and enforced absence of tools
+and filesystem access before delivery. Its self-contained payload MUST
+include only the change, projected target spec, target evals, selected audit
+playbook with pass and reconsideration scopes, and reply instructions. It
+MUST refuse escaping links or an oversized payload before dispatch.
+
+### RUN-110
+Reply instructions MUST tell the auditor to return the Audit section as its
+reply, taking precedence over embedded or custom playbook text that asks for
+a file edit. On a retry they MUST include the latest audit submission failure
+and, for missing explanations, the finding identities and example required by
+RUN-083. They MUST NOT include worker context.
+
+### RUN-111
+CompleteHost MUST accept only a single Audit section for the outstanding
+auditor ID and apply the ordinary Audit edit and verification rules. It
+MUST reject worker submissions, outside edits and cross-session replay
+without importing them. A formatting retry MUST preserve disputed findings.
+
+### RUN-112
+For command audit RunCommandAudit MUST invoke only the approved auditor
+in the fresh restricted workspace of RUN-045 through RUN-049. It MUST
+return its bounded outcome without running implementation. An unavailable
+mode MUST stop without substitution.
+
+### RUN-113
+Both audit modes MUST enforce the existing findings scope, audit rounds
+and independent audit and impl allowances after restart. A return to evals MUST
+deliver prior findings to a fresh worker. An untestable clause or excess
+round MUST preserve Questions and stop at the ordinary review block.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are

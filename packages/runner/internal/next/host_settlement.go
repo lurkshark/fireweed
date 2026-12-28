@@ -49,20 +49,27 @@ func CompleteHost(ctx context.Context, request model.CompleteHostRequest) (model
 	if err != nil {
 		return empty, err
 	}
+	if metadata.Command {
+		return empty, hostPrecondition(record.Change, "invocation %q belongs to RunCommandAudit. Inspect its status", record.ID)
+	}
 	termination, err := validateHostReport(request, record, metadata)
 	if err != nil {
 		return empty, err
 	}
-	finish := workflow.FinishInvocationRequest{
-		Root: repo.Root, ID: record.ID, ClaimOID: record.ClaimOID, Role: record.Role,
-		AgentAlias: record.AgentAlias, PromptID: record.PromptID, Bin: request.Bin,
-		Host: workflow.InvocationHostReport{
-			Succeeded: request.Outcome == model.OutcomeSuccess, Session: request.Session,
-			Model: request.Model, Termination: termination,
-		},
+	finish := hostFinishRequest(repo.Root, record, request.Bin, workflow.InvocationHostReport{
+		Succeeded: request.Outcome == model.OutcomeSuccess, Session: request.Session,
+		Model: request.Model, Termination: termination,
+	})
+	if request.Outcome == model.OutcomeSuccess && record.Role == "audit" {
+		finish.AuditBody, err = hostedAuditBody(repo.Root, record, request.AuditReply, metadata.AuditRepair)
+		if err != nil {
+			return empty, err
+		}
 	}
+	var held workflow.State
 	if record.Status == workflow.InvocationPending {
-		if err := prepareHostCompletion(ctx, repo, record, request, metadata, &history); err != nil {
+		held, err = prepareHostCompletion(ctx, repo, record, request, metadata, &history)
+		if err != nil {
 			return empty, err
 		}
 	} else if delivery := history.find(record.ID); delivery != nil &&
@@ -74,14 +81,35 @@ func CompleteHost(ctx context.Context, request model.CompleteHostRequest) (model
 	if checked.Disposition == "" && record.Status == workflow.InvocationConsumed {
 		return empty, finishErr
 	}
-	record, err = lookupHost(repo.Root, record.ID)
+	// Keep permitted failed edits for the next audit, including incomplete
+	// findings. A rejected replacement is checked without writing to disk.
+	if held.Run != "" && record.Role == "audit" && checked.Disposition == workflow.InvocationVerificationFailed {
+		code, _, _ := contracts.ErrorCode(finishErr)
+		body, _ := contracts.Section(checked.State.Change.Document.Body, "Audit")
+		_, parseErr := contracts.ParseAudit(body)
+		var missing *contracts.MissingAuditExplanationError
+		if code == "P09" && (parseErr == nil || errors.As(parseErr, &missing)) {
+			finishErr = policy.WithSecondary(finishErr, retainFailedAudit(held, checked.State.Change.Document.Body))
+		}
+	}
+	return recordHostSettlement(repo, record.ID, metadata, history, finishErr)
+}
+
+func hostFinishRequest(root string, record workflow.InvocationRecord, bin string, report workflow.InvocationHostReport) workflow.FinishInvocationRequest {
+	return workflow.FinishInvocationRequest{
+		Root: root, ID: record.ID, ClaimOID: record.ClaimOID, Role: record.Role,
+		AgentAlias: record.AgentAlias, PromptID: record.PromptID, Bin: bin, Host: report,
+	}
+}
+
+func recordHostSettlement(repo gitstore.Repository, id string, metadata hostPayloadMetadata, history hostHistory, finishErr error) (model.HostSettlement, error) {
+	record, err := lookupHost(repo.Root, id)
 	if err != nil {
-		return empty, policy.WithSecondary(finishErr, err)
+		return model.HostSettlement{}, policy.WithSecondary(finishErr, err)
 	}
 	delivery := history.find(record.ID)
 	err = closeKnownHostDelivery(repo, record, history, delivery)
-	result := hostSettlement(repo, record, metadata, delivery)
-	return result, policy.WithSecondary(finishErr, err)
+	return hostSettlement(repo, record, metadata, delivery), policy.WithSecondary(finishErr, err)
 }
 
 func HostStatus(ctx context.Context, request model.HostInvocationRequest) (model.HostSettlement, error) {
@@ -146,8 +174,9 @@ func lookupHost(root, id string) (workflow.InvocationRecord, error) {
 		return workflow.InvocationRecord{}, hostPrecondition(id, "a hosted invocation ID is required")
 	}
 	record, found, err := workflow.Invocation(root, id)
-	if err == nil && (!found || record.Role != "worker" || record.Phase != "evals" && record.Phase != "impl") {
-		err = hostPrecondition(id, "unknown hosted worker invocation %q", id)
+	if err == nil && (!found || record.Role != delegatedRole(record.Phase) ||
+		record.Phase != "evals" && record.Phase != "impl" && record.Phase != "audit") {
+		err = hostPrecondition(id, "unknown delegated invocation %q", id)
 	}
 	return record, err
 }
@@ -193,65 +222,73 @@ func validateHostReport(request model.CompleteHostRequest, record workflow.Invoc
 		metadata.Effort != "" && request.Effort != metadata.Effort {
 		return "", hostPrecondition(record.Change, "invocation %q report must match its reserved role and required model and effort", record.ID)
 	}
+	if request.AuditReply != "" && (record.Role != "audit" || request.Outcome != model.OutcomeSuccess) {
+		return "", hostPrecondition(record.Change, "invocation %q accepts an Audit reply only for a successful auditor report", record.ID)
+	}
 	switch request.Outcome {
 	case model.OutcomeSuccess:
 		return "", nil
 	case model.OutcomeLaunchFailure, model.OutcomeExitFailure, model.OutcomeCanceled, model.OutcomeTimeout, model.OutcomeUsageLimit:
 		return string(request.Outcome), nil
 	default:
-		return "", hostPrecondition(record.Change, "invocation %q requires a terminal worker outcome", record.ID)
+		return "", hostPrecondition(record.Change, "invocation %q requires a terminal outcome", record.ID)
 	}
 }
 
-func prepareHostCompletion(ctx context.Context, repo gitstore.Repository, record workflow.InvocationRecord, request model.CompleteHostRequest, metadata hostPayloadMetadata, history *hostHistory) error {
+func prepareHostCompletion(ctx context.Context, repo gitstore.Repository, record workflow.InvocationRecord, request model.CompleteHostRequest, metadata hostPayloadMetadata, history *hostHistory) (workflow.State, error) {
 	state, err := workflow.Current(repo.Root, "")
 	if err != nil {
-		return err
+		return state, err
 	}
-	if !matchesHostedWorker(state, record) {
-		return hostPrecondition(record.Change, "invocation %q no longer matches the held worker phase", record.ID)
+	if !matchesHostInvocation(state, record) {
+		return state, hostPrecondition(record.Change, "invocation %q no longer matches the held phase", record.ID)
+	}
+	if record.Role == "audit" {
+		if err := checkHostInputs(state, metadata); err != nil {
+			return state, err
+		}
 	}
 	if state.Head != state.PhaseBase {
 		_, err := workspace.Git(ctx, repo.Root, "merge-base", "--is-ancestor", state.PhaseBase, state.Head)
 		if err != nil {
 			var exit *exec.ExitError
 			if errors.As(err, &exit) && exit.ExitCode() == 1 {
-				return hostPrecondition(record.Change, "invocation %q HEAD does not descend from the phase base", record.ID)
+				return state, hostPrecondition(record.Change, "invocation %q HEAD does not descend from the phase base", record.ID)
 			}
-			return err
+			return state, err
 		}
 	}
 	if err := requirePendingHost(repo.Root, record); err != nil {
-		return err
+		return state, err
 	}
 	if err := history.remember(repo, record, metadata.ContextMode, metadata.PromptBytes); err != nil {
-		return err
+		return state, err
 	}
 	sessionID := hostDigest([]byte(request.Session))
 	fresh, err := bindHostSession(repo, record.ID, sessionID)
 	if err != nil {
-		return err
+		return state, err
 	}
 	if !fresh {
-		return hostPrecondition(record.Change, "invocation %q requires a fresh host session", record.ID)
+		return state, hostPrecondition(record.Change, "invocation %q requires a fresh host session", record.ID)
 	}
 	delivery := history.find(record.ID)
 	delivery.ReportID, delivery.Effort = sessionID, request.Effort
 	if state.Head != state.PhaseBase {
 		if ctx.Err() != nil {
-			return context.Cause(ctx)
+			return state, context.Cause(ctx)
 		}
 		if err := requirePendingHost(repo.Root, record); err != nil {
-			return err
+			return state, err
 		}
 		// Move only HEAD, as with a soft reset. Comparing the old HEAD
 		// protects a phase commit published by a different controller.
 		if err := gitstore.CASRef(repo.Root, "HEAD", state.Head, state.PhaseBase); err != nil {
-			return err
+			return state, err
 		}
 		delivery.Reset = true
 	}
-	return history.save(repo)
+	return state, history.save(repo)
 }
 
 func closeKnownHostDelivery(repo gitstore.Repository, record workflow.InvocationRecord, history hostHistory, delivery *hostDeliveryState) error {
@@ -283,7 +320,7 @@ func hostSettlement(repo gitstore.Repository, record workflow.InvocationRecord, 
 	case workflow.InvocationInterrupted:
 		result.NextAction = model.ActionCancel
 	case workflow.InvocationExpired, workflow.InvocationCancelled:
-		result.NeedsStopReport = delivery == nil || !delivery.Closed || delivery.NeedsStop
+		result.NeedsStopReport = !metadata.Command && (delivery == nil || delivery.Command == nil && (!delivery.Closed || delivery.NeedsStop))
 	}
 	checked := record.Outcome
 	if record.Status != workflow.InvocationConsumed || checked == nil {
@@ -296,14 +333,23 @@ func hostSettlement(repo gitstore.Repository, record workflow.InvocationRecord, 
 	}
 	if delivery != nil {
 		outcome.ContextMode, outcome.PromptBytes = delivery.Mode, delivery.PromptBytes
+		if command := delivery.Command; command != nil {
+			outcome.Transport, outcome.ExitCode, outcome.LogPath = command.Transport, command.ExitCode, command.LogPath
+		}
 	}
 	switch checked.Disposition {
 	case workflow.InvocationAdvanced:
 		outcome.Kind, outcome.Action = model.OutcomeSuccess, model.ActionAdvance
-		if checked.State.Phase == "applied" {
+		switch {
+		case record.Role == "audit" && checked.State.Phase == "evals":
+			outcome.Kind, outcome.Action = model.OutcomeAuditFindings, model.ActionReturnToEvals
+		case checked.State.Phase == "applied":
 			outcome.Action = model.ActionApplied
 		}
 	case workflow.InvocationBlocked:
+		if record.Role == "audit" {
+			outcome.Kind = model.OutcomeAuditFindings
+		}
 		outcome.Action = model.ActionBlocked
 		outcome.SavedRef = hostedBlockRef(repo.Root, record, *checked)
 	case workflow.InvocationVerificationFailed:
@@ -336,7 +382,7 @@ func hostSettlement(repo gitstore.Repository, record workflow.InvocationRecord, 
 func hostFailureKind(report *workflow.InvocationHostReport) model.OutcomeKind {
 	if report != nil {
 		switch kind := model.OutcomeKind(report.Termination); kind {
-		case model.OutcomeLaunchFailure, model.OutcomeExitFailure, model.OutcomeCanceled, model.OutcomeTimeout, model.OutcomeUsageLimit:
+		case model.OutcomeLaunchFailure, model.OutcomeExitFailure, model.OutcomeCanceled, model.OutcomeTimeout, model.OutcomeUsageLimit, model.OutcomeStepFailure:
 			return kind
 		}
 	}
