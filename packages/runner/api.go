@@ -28,6 +28,11 @@ type DrillRequest = model.DrillRequest
 type DrillResult = model.DrillResult
 type ReviewChallengeRequest = model.ReviewChallengeRequest
 type ReviewChallengeResult = model.ReviewChallengeResult
+type HostRequest = model.HostRequest
+type HostCapabilities = model.HostCapabilities
+type HostResult = model.HostResult
+type HostEnvelope = model.HostEnvelope
+type HostChecks = model.HostChecks
 
 const (
 	OutcomeLaunchFailure       = model.OutcomeLaunchFailure
@@ -75,6 +80,11 @@ func Drill(ctx context.Context, request DrillRequest) (DrillResult, error) {
 
 func ReviewChallenge(ctx context.Context, request ReviewChallengeRequest) (ReviewChallengeResult, error) {
 	return challenge.Review(ctx, request)
+}
+
+// RequestHost prepares or recovers one hosted attempt for the coordinator.
+func RequestHost(ctx context.Context, request HostRequest) (HostResult, error) {
+	return next.RequestHost(ctx, request)
 }
 
 func IsUsageStop(err error) bool {
