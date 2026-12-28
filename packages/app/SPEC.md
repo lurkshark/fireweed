@@ -817,6 +817,28 @@ with null data. Standalone commands MUST show their warnings independently
 of earlier invocations. Presentation MUST preserve exit codes and warning
 severity.
 
+### APP-195
+delegate request MUST accept host capabilities for a held change and
+return the envelope and local payload path without printing prompt bytes
+as content. delegate status MUST recover the current ID, phase, remaining
+allowance and next action without dispatch or mutation, including after
+a lost final response.
+
+### APP-196
+delegate complete MUST correlate the reported session and outcome with
+the supplied ID, accepting verdict text only for host audit. delegate
+audit MUST run one command audit only when selected. delegate cancel
+MUST invalidate the named delivery, or resolve its interrupted completion,
+and explain what work remains.
+
+### APP-197
+Success and clean stops MUST return schema-1 object data, and matching plain
+output, distinguishing reported session facts from verified outcomes and
+including claim, attempts, warnings and next action. Failures MUST have null
+JSON data and safe diagnostics directing the caller to delegate status. Exit
+codes MUST be 0 for success, 1 for failed checks or dispatch, 2 for invalid
+input or configuration and 3 for a clean time or usage stop.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
@@ -845,3 +867,9 @@ use snake-case runner fields and values, with the runner action in `action`.
 - show-execution-outcomes: `queue_summary` has a `state` of `empty`, `eligible`, `no_eligible` or
 `unavailable`, plus `pending` counts (null when unavailable) and, for next/run,
 an invocation-only `applied_count`.
+
+- drive-host-delegation: The stdin objects use flat snake-case fields. Request uses
+`fresh_history`, `cancellation`, `models`, `efforts`, `workspace_confined`,
+`tools_disabled`, `filesystem_disabled` and optional `stopped_invocation_id`.
+Complete uses `session`, `role`, `model`, `effort`, `outcome` and optional `audit`
+for Audit Markdown.
