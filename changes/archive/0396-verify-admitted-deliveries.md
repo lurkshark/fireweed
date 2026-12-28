@@ -1,6 +1,6 @@
 ---
 module: workflow
-phase: impl
+phase: applied
 run: 20261228T225823-ffd3f0669d8eef8a0ace1992
 ---
 
@@ -65,4 +65,5 @@ No findings; checked FLOW-185
 
 - evals 2026-12-28T23:05:04.144072285Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=427 failing=1 passing=426
 - audit 2026-12-28T23:05:21.000881539Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
+- impl 2026-12-28T23:30:19.635480481Z agent=codex fireweed=0.3.1 playbook=207a5c2f00b27912675d61410b96197c1266336521f13d85cf071b47c901ffad tests=1403 failing=0 passing=1403
 
