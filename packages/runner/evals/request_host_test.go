@@ -232,6 +232,12 @@ func Test_RUN_101_RUN_102_HostDeliversFullPayloadToFreshUnconfinedWorker(t *test
 	held := hostStart(t, f, hostPolicy)
 	req := hostRequest(f.root)
 	got := requireHost(t, req)
+	if hasHostPromptMarker(os.Args) {
+		t.Error("RequestHost exposed prompt bytes in the coordinator arguments")
+	}
+	if hasHostPromptMarker(os.Environ()) {
+		t.Error("RequestHost exposed prompt bytes in the coordinator environment")
+	}
 	envelope := got.Envelope
 	record := hostReservation(t, f.root, envelope.InvocationID)
 	if envelope.InvocationID == "" || envelope.InvocationID == held.Run || envelope.InvocationID == held.ClaimOID ||
@@ -279,11 +285,20 @@ func Test_RUN_101_RUN_102_HostDeliversFullPayloadToFreshUnconfinedWorker(t *test
 	defer file.Close()
 	process := hostProcess(t, f.root, "worker")
 	process.Stdin = file
-	digest, err := process.Output()
-	if err != nil || string(digest) != fmt.Sprintf("%x", sha256.Sum256(prompt)) {
-		t.Fatalf("fresh fake worker did not read the exact payload through EOF: %v", err)
+	digest, err := process.CombinedOutput()
+	if err != nil {
+		t.Fatalf("fresh fake worker rejected the delivery: %v: %s", err, digest)
+	}
+	if string(digest) != fmt.Sprintf("%x", sha256.Sum256(prompt)) {
+		t.Error("fresh fake worker did not read the exact payload through EOF")
 	}
 	f.noAgent(t)
+}
+
+func hasHostPromptMarker(values []string) bool {
+	return slices.ContainsFunc(values, func(value string) bool {
+		return strings.Contains(value, streamPromptMarker)
+	})
 }
 
 func assertHostContext(t *testing.T, prompt string, want ...string) {
@@ -530,6 +545,14 @@ func hostProcess(t *testing.T, root, mode string) *exec.Cmd {
 func TestMain(m *testing.M) {
 	switch os.Getenv(hostFixtureProcess) {
 	case "worker":
+		if hasHostPromptMarker(os.Args) {
+			fmt.Fprintln(os.Stderr, "fake worker received prompt bytes in arguments")
+			os.Exit(1)
+		}
+		if hasHostPromptMarker(os.Environ()) {
+			fmt.Fprintln(os.Stderr, "fake worker received prompt bytes in environment")
+			os.Exit(1)
+		}
 		hash := sha256.New()
 		if n, err := io.Copy(hash, os.Stdin); err != nil || n < 2*1024*1024 {
 			fmt.Fprintf(os.Stderr, "fake worker received %d bytes: %v\n", n, err)
