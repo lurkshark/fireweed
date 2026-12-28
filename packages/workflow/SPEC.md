@@ -813,6 +813,19 @@ commit exists. Otherwise it MUST invalidate the ID and retain the claim,
 edits and evidence. It MUST charge an attempt only when a verification
 outcome was recorded.
 
+### FLOW-183
+During evals for spec and fix changes, Verify MUST reject with E01 a failed
+case referencing an unchanged enforced spec even when all required
+fail-first evidence is present. Unchanged excludes Added, Modified and
+fixes IDs. Review and quarantine tags are exempt from this check.
+
+### FLOW-184
+When FinishInvocation accepts a host usage stop before verification it
+MUST settle the ID as a host failure and restore that reservation's
+allowance exactly once. Invocation and the next reservation MUST reflect
+the restored allowance across restart without restoring previously spent
+attempts. A retry MUST use a fresh ID.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.

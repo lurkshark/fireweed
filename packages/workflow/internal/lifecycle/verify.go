@@ -288,9 +288,19 @@ func verifyEvals(ctx context.Context, request model.Request, result model.Result
 
 func requirePhaseResult(state model.State, report checks.Report, specs []contracts.Item, target bool) error {
 	if state.Phase == "evals" && !evalFix(state.Change) {
-		if err := checks.RequireFailFirst(report, changedIDs(state.Change, specs),
+		changed := changedIDs(state.Change, specs)
+		if err := checks.RequireFailFirst(report, changed,
 			stringsOf(state.Change.Document.Frontmatter["already_satisfied"])); err != nil {
 			return err
+		}
+		switch changeKind(state.Change) {
+		case "spec", "fix":
+			baseline := slices.DeleteFunc(slices.Clone(specs), func(spec contracts.Item) bool {
+				return slices.Contains(changed, spec.ID) || strings.HasPrefix(strings.ToLower(strings.TrimSpace(spec.Tag)), "review")
+			})
+			if err := checks.RequirePass(report, baseline); err != nil {
+				return err
+			}
 		}
 		if scope := correction(state.Change.Document); scope != nil {
 			return requireRetainedPassingCoverage(state, scope, report)

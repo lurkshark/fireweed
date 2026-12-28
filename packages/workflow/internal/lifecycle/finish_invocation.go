@@ -60,6 +60,10 @@ func finishInvocation(ctx context.Context, repo gitstore.Repository, request mod
 		result = model.FinishInvocationResult{
 			Result: model.Result{State: state}, Disposition: model.InvocationHostFailed, RecoveryAction: model.InvocationReserve,
 		}
+		if request.Host.Termination == "usage_limit" {
+			// Persist the restored attempt together with the consumed outcome.
+			completion.entry.AttemptsRemaining++
+		}
 	} else {
 		ctx, cancel := context.WithDeadline(ctx, completion.entry.Deadline)
 		defer cancel()
