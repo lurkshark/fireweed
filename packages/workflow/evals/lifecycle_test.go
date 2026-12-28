@@ -626,7 +626,7 @@ func Test_FLOW_022_FLOW_023_FLOW_031_EvalsRequireCoverageAndPerIDFailFirst(t *te
 				write(t, root, ".fireweed/eval.sh", script)
 				commit(t, root, "hook can omit unrelated current spec")
 			}
-			if scenario == "passing-target-unrelated-failure" || scenario == "already-satisfied" {
+			if scenario == "passing-target-unrelated-failure" {
 				write(t, root, ".fireweed/unrelated", "yes\n")
 				commit(t, root, "known unrelated failing case")
 			}

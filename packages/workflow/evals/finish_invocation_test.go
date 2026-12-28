@@ -276,6 +276,81 @@ func Test_FLOW_180_FinishVerificationFailureAndHostFailure(t *testing.T) {
 	})
 }
 
+func Test_FLOW_184_UsageStopRestoresOnlyItsReservationAcrossRestart(t *testing.T) {
+	f := newFinishFixture(t, "evals")
+	reservation := f.reservation()
+	pending := readFile(t, f.root, pendingCommitChange)
+
+	first := reserveInvocation(t, reservation)
+	hostFailure := finishRequest(first)
+	hostFailure.Host.Succeeded, hostFailure.Host.Termination = false, "reported-worker-error"
+	if result, _ := finish(hostFailure); result.Disposition != workflow.InvocationHostFailed {
+		t.Fatalf("ordinary host failure disposition = %q", result.Disposition)
+	}
+	assertDoneHooks(t, f.control)
+	if saved := lookupInvocation(t, f.root, first.ID, workflow.InvocationConsumed); saved.AttemptsRemaining != 2 {
+		t.Fatalf("ordinary host failure left %d attempts, want 2", saved.AttemptsRemaining)
+	}
+
+	second := reserveInvocation(t, reservation)
+	write(t, f.root, doneExpected, "baseline\n")
+	failed, err := finish(finishRequest(second))
+	assertErrorCode(t, "verification without fail-first evidence", err, "P2-01")
+	if failed.Disposition != workflow.InvocationVerificationFailed {
+		t.Fatalf("verification failure disposition = %q", failed.Disposition)
+	}
+	assertDoneHooks(t, f.control, "alpha")
+	if saved := lookupInvocation(t, f.root, second.ID, workflow.InvocationConsumed); saved.AttemptsRemaining != 1 {
+		t.Fatalf("verification failure left %d attempts, want 1", saved.AttemptsRemaining)
+	}
+
+	last := reserveInvocation(t, reservation)
+	if last.AttemptsRemaining != 0 {
+		t.Fatalf("last reservation left %d attempts, want 0", last.AttemptsRemaining)
+	}
+	write(t, f.control, "calls", "")
+	write(t, f.root, doneExpected, "revised\n")
+	usageStop := finishRequest(last)
+	usageStop.Host.Succeeded, usageStop.Host.Termination = false, "usage_limit"
+	settled := startFinishProcess(t, finishProcessRequest{Finish: usageStop}).receive(t)
+	if settled.Result.Disposition != workflow.InvocationHostFailed || len(settled.Result.Reports) != 0 {
+		t.Fatalf("usage stop = disposition %q, reports %v, error %q", settled.Result.Disposition, settled.Result.Reports, settled.Error)
+	}
+
+	duplicate := startFinishProcess(t, finishProcessRequest{Finish: usageStop}).receive(t)
+	if duplicate.Error != settled.Error {
+		t.Errorf("duplicate usage stop error = %q, want %q", duplicate.Error, settled.Error)
+	}
+	assertSameFinish(t, duplicate.Result, settled.Result)
+	saved := lookupFinishedInProcess(t, usageStop)
+	if saved.Status != workflow.InvocationConsumed || saved.Host == nil || *saved.Host != usageStop.Host || saved.Outcome == nil {
+		t.Fatalf("settled usage stop lost its host report or outcome: %+v", saved)
+	}
+	assertSameFinish(t, *saved.Outcome, settled.Result)
+	if saved.AttemptsRemaining != 1 {
+		t.Errorf("usage stop left %d attempts after duplicate delivery and restart, want 1", saved.AttemptsRemaining)
+	}
+	assertDoneStillHeld(t, f.root, f.held, pending)
+	assertDoneHooks(t, f.control)
+	if got := readFile(t, f.root, doneExpected); got != "revised\n" {
+		t.Fatalf("usage stop changed the worker's eval to %q", got)
+	}
+
+	out, processErr := invocationCoordinator(t, invocationProcessRequest{Reservation: reservation}).Output()
+	restarted := readInvocationProcess(t, out, processErr)
+	retry := restarted.Record
+	if restarted.Error != "" || retry.ID == "" || retry.ID == last.ID || retry.ID == first.ID || retry.ID == second.ID || retry.AttemptsRemaining != 0 {
+		t.Fatalf("restarted reservation = ID %q, remaining %d, error %q; want a fresh ID using the sole restored attempt",
+			retry.ID, retry.AttemptsRemaining, restarted.Error)
+	}
+	result, err := finish(finishRequest(retry))
+	if err != nil || result.Disposition != workflow.InvocationAdvanced || result.State.Phase != "audit" {
+		t.Fatalf("retry = disposition %q, phase %q, error %v", result.Disposition, result.State.Phase, err)
+	}
+	assertDoneHooks(t, f.control, "alpha")
+	assertVerifiedCommit(t, f.root, f.held, result.Result, pending, "audit", "tests=2 failing=1 passing=1")
+}
+
 func Test_FLOW_180_FinishImportsOnlyAuthorizedAuditAndRetainsBlockingQuestions(t *testing.T) {
 	for _, verdict := range []struct {
 		name, audit, next string

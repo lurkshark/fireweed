@@ -1,5 +1,7 @@
 ---
 module: workflow
+phase: audit
+run: 20261228T081733-a1b372fc57c4b2fe6bd62d32
 ---
 
 ## Motivation
@@ -17,13 +19,13 @@ a usage stop with Succeeded false and Termination set to "usage_limit".
 
 ## Added
 
-### new:unchanged-evals
+### FLOW-183
 During evals for spec and fix changes, Verify MUST reject with E01 a failed
 case referencing an unchanged enforced spec even when all required
 fail-first evidence is present. Unchanged excludes Added, Modified and
 fixes IDs. Review and quarantine tags are exempt from this check.
 
-### new:host-usage-allowance
+### FLOW-184
 When FinishInvocation accepts a host usage stop before verification it
 MUST settle the ID as a host failure and restore that reservation's
 allowance exactly once. Invocation and the next reservation MUST reflect
@@ -43,3 +45,18 @@ only the baseline before retrying. Check a usage stop on the last attempt,
 duplicate submission and subsequent reservation. Keep ordinary failures
 and verification failures charged. The runner will map its usage outcome
 to the Termination value above in settle-host-worker-results.
+
+- FLOW-183 fails first for both spec and fix changes. Verify returns no
+  error with a failing unchanged enforced case alongside valid fail-first
+  evidence. Correcting only the baseline lets Done advance to audit with
+  the change cases and the review and quarantine cases still failing.
+- FLOW-184 fails first after an ordinary host failure and a verification
+  failure spend two attempts. The last reservation settles the usage stop
+  as a host failure without running hooks, but a fresh process reports zero
+  attempts remaining after duplicate delivery and refuses the retry.
+- The implementation can be updated in the disposable workflow files
+  `internal/lifecycle/verify.go` and `internal/lifecycle/finish_invocation.go`.
+## Provenance
+
+- evals 2026-12-28T08:28:31.318342265Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=423 failing=4 passing=419
+
