@@ -15,46 +15,47 @@ capabilities or weakening strict audits.
 
 ## Interface
 
-Use the approved policy from select-hosted-audit-mode. Add AuditMode to
-HostEnvelope for the coordinator, with values "strict" and "trusted" for
-audits and no value for workers. Keep ContextMode for prompt selection.
+Use HostPolicy.AuditDelivery from select-hosted-audit-mode. Add the string
+AuditMode to HostEnvelope for the coordinator. Keep ContextMode for prompt
+selection and omit the empty AuditMode when encoding worker envelopes.
 Reuse PayloadPath, HostCapabilities and CompleteHostRequest.AuditReply.
 Keep the current invocation, cancellation and settlement interfaces.
 
 ## Added
 
 ### new:audit-capabilities
-For every hosted audit RequestHost MUST require host support for a fresh
-independent session with empty history and the configured model and effort.
-It MUST require both ToolsDisabled and FilesystemDisabled for strict
-delivery and accept either or both as false only for approved trusted
-delivery. Missing required support MUST yield P01 identifying the
-requirement without dispatch or substitution.
+For each hosted audit RequestHost MUST require FreshHistory for an
+independent session and support for any required auditor model and effort.
+It MUST require both ToolsDisabled and FilesystemDisabled for AuditToolFree
+and accept every combination for AuditTrusted. Missing required support
+MUST yield P01 identifying the requirement and remedy without reservation,
+delivery or fallback.
 
 ### new:audit-envelope
-On initial delivery and recovery, RequestHost MUST identify the approved
-hosted audit mode in the envelope independently of the capabilities offered.
-It MUST preserve the host's actual declarations, including false tool and
-filesystem flags, separately from Fireweed checks. It MUST NOT report
-isolation as verified.
+On initial delivery and recovery, RequestHost MUST set AuditMode from
+the held approved snapshot, reporting strict for AuditToolFree, trusted
+for AuditTrusted and an empty string for workers. It MUST preserve the
+request's capability declarations, including false flags, separately from
+Fireweed checks. It MUST NOT report isolation as verified.
 
 ## Modified
 
 ### RUN-109
-For strict and trusted audits the self-contained packet MUST include only
+For strict and trusted audits the self-contained packet MUST contain
 the change, projected target spec, full target evals, selected audit
-playbook with pass and reconsideration scopes, and reply instructions.
-RequestHost MUST exclude worker context and leave the envelope's Workspace
-field empty. It MUST refuse escaping links or an oversized payload before
-dispatch.
+playbook with pass and reconsideration scopes, and reply instructions
+including any RUN-110 retry feedback. RequestHost MUST exclude all other
+inputs including worker context and leave the envelope's Workspace empty.
+It MUST refuse escaping links or an oversized packet before dispatch.
 
 ### RUN-110
-Hosted instructions MUST require only a Markdown Audit section in reply,
-overriding playbook edit directions. Trusted instructions MUST limit review
-to the packet, allow reading it at the supplied path only if needed for
-delivery, and forbid all other tool use, filesystem access and edits.
-Retries MUST include the latest submission failure and, for missing
-explanations, the finding identities and example required by RUN-083.
+Hosted instructions MUST require only a Markdown Audit section in reply
+and override conflicting playbook directions. Trusted instructions MUST
+restrict review to supplied material, permit reading the designated packet
+at its supplied path only when needed for delivery, and forbid all edits
+and other tool or filesystem access. Retries MUST include the latest
+submission failure and, for missing explanations, the finding identities
+and example required by RUN-083.
 
 ### RUN-113
 Command, strict and trusted audits MUST enforce the existing findings
@@ -69,25 +70,41 @@ the ordinary review block.
 
 ## Notes
 
-Extend the public delegated audit fixtures with a fake host. For omitted
-mode and explicit strict, deny each isolation capability in turn, including
-with workspace confinement. Expect no reservation or command launch. Allow
-both flags false for trusted, then offer both and check that the mode stays
-trusted. Withhold fresh history, the required model or effort separately.
-Try a conflicting checkout setting against the approved configuration.
+Reuse the public delegated audit helpers. Keep failing trusted cases under
+changed IDs only (FLOW-183). In particular, the existing explanation retry
+test also names unchanged RUN-111. The fixture treats every mode except
+"verdict" as command audit and its assertion assumes both flags true.
+Parameterize those helpers without weakening the strict assertions. Share
+held fixtures for refusal checks to stay within the runner time budget.
+Use verdictCompletion and assertAuditOutcome for audits. Supply the
+fixture root for status and cancellation. The worker helpers expect a
+nonempty Workspace.
 
-Inspect the packet with compact workers and an overriding playbook asking
-for edits. Include both eval bodies and exclude implementation, interfaces,
-SYSTEM.md, foreign evals, worker prompts and the control envelope on every
-attempt. Check link and size refusals. Recover the same ID, bytes and
-deadline. Read only the returned PayloadPath to simulate delivery. The
-coordinator can also pass those bytes inline.
+For omitted mode and explicit strict, withhold each isolation flag in
+turn, then offer both. Check refusal even with workspace confinement and
+on a pending request with reduced capabilities. Keep its ID and deadline.
+Editing the checkout to trusted cannot authorize delivery. In trusted mode
+vary the flags independently and check Declared, Checked and AuditMode.
+Withhold FreshHistory, the required model or effort separately. Check P01,
+no spent attempt and no command launch. Retain RUN-101 worker requirements.
 
-Exercise RUN-104 and RUN-111 with a reused worker session, mismatched
-settings, outside edits and malformed Markdown. Check P09 repair retains
-disputed findings. Drive a trusted finding through correction and a fresh
-scoped re-audit. Submit one passing `## Audit` with No findings and the full
-Checked IDs list. Expect one verified advance to impl even after redelivery.
-Reuse the existing restart, round limit, cancellation, late completion and
-final failure fixtures, including recovery after block-final-host-failure.
-Keep command audit and strict verdict coverage.
+Inspect PayloadPath with compact workers and a playbook requesting other
+reads and edits. Check that trusted restrictions override it, including
+on retry. Check the full eval bodies and exclude implementation,
+interfaces, SYSTEM.md, foreign evals, worker prompts and the envelope.
+Check escaping links and count instructions and feedback against the byte
+limit. Recovery returns the same packet. Keep strict delivery text-only
+with no path permission. The coordinator supplies the trusted path
+separately. RunCommandAudit stays unavailable for both hosted modes.
+
+Reject reused sessions, wrong settings, outside edits and extra reply
+sections under RUN-104 and RUN-111. For a charged P09 retry submit a single
+Audit section with a missing explanation. Preserve its finding through
+repair, correction and scoped re-audit. Use enough attempts for all three
+audits. A fresh pass with No findings and all Checked IDs advances once
+to impl even on exact redelivery.
+
+Keep existing round limits and Questions. Check that cancellation closes
+the packet, rejects late completion and requires the stop report before
+replacement. Preserve verify-admitted-deliveries and block-final-host-failure
+for admitted results, including saved work and recovery on exhaustion.

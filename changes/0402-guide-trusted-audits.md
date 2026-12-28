@@ -21,31 +21,31 @@ Keep the shared audit playbook and ordinary command guides unchanged.
 ## Added
 
 ### new:audit-mode-examples
-Delegate help MUST show a trusted configuration with distinct command
-aliases, model and effort for each role, and a matching request with
-tools_disabled and filesystem_disabled false. It MUST explain that omitting
-the hosted audit mapping selects command audit, while omitting mode within
-the mapping or specifying strict selects strict delivery. It MUST explain
-that strict requires both limits and never falls back to trusted.
+Delegate help MUST show mode trusted in a hosted audit mapping with
+distinct command aliases, model and effort for each role, and a matching
+request with tools_disabled and filesystem_disabled false. It MUST explain
+that omitting the mapping selects command audit, while omitting mode in
+the mapping or specifying strict selects strict delivery. It MUST require
+both flags true only for strict and rule out fallback to trusted.
 
 ## Modified
 
 ### AST-098
 CommandHelp for delegate MUST contrast manual start, context, verify and
 done with resumable dispatch and describe command audit. Its Codex loop
-MUST show each fresh independent session's inputs, required selections and
-replies through findings and re-audit. It MUST show strict delivery as
-text and trusted delivery as text or, when necessary, a supplied packet
-path with instructions to read only that packet, avoid further tools,
-file access and edits, and return Audit Markdown.
+MUST show each independent empty-history session's inputs, required
+selections and replies through findings and re-audit. It MUST show packet
+text for either hosted mode and, only when needed for trusted delivery,
+the supplied path with instructions to read only that packet, avoid
+further tools, file access and edits, and return Audit Markdown.
 
 ### AST-099
-The guide MUST distinguish truthful host declarations about fresh history
-and access limits from Fireweed input, zone and transition checks, explaining
-that explicit trusted mode relies on instructions and cannot enforce what
-the auditor reads or which tools it uses. It MUST explain refusal,
-interruption, stale completion and owner recovery. It MUST identify the
-command-only scope of doctor, drills and challenge review.
+The guide MUST distinguish host declarations from Fireweed input, zone
+and transition checks, explaining that hosts report fresh history and
+actual restrictions and that trusted instructions cannot enforce tool or
+file limits. It MUST explain refusal, interruption, stale completion and
+owner recovery. It MUST identify the command-only scope of doctor, drills
+and challenge review.
 
 ## Removed
 
@@ -70,13 +70,18 @@ Use this as an illustrative configuration. Keep model names out of policy.
      "workspace_confined": false, "tools_disabled": false,
      "filesystem_disabled": false}
 
-Parse the examples and check that the declared selections match. Keep the
-strict example and qualify every instruction that currently requires
-disabled tools and files or forbids a packet path. The coordinator checks
-the delivery mode before launch. Never infer it from capability flags.
+Parse the YAML and JSON from CommandHelp and compare selections. Retain
+the strict request and completion examples from document-delegate-json.
+Keep the first trusted request free of stopped_invocation_id. Check the
+whole guide for unconditional isolation requirements, including the
+refusal advice. Preserve the worker cancellation requirement, invocation
+deadline, stop reports and owner recovery guidance.
 
-Check that the loop starts a fresh session even on retry, without inherited
-conversation, worker context or the control envelope. For path delivery
-give the auditor the restriction before it reads the packet. Pass only
-the resulting Markdown verdict in the audit field of a successful
-completion. A coordinator unable to trust the session should stop.
+The coordinator reads AuditMode from the request result before launch.
+It never selects a mode via stdin or infers one from capabilities. Keep
+the conversation and control envelope out of all sessions and worker
+context out of audits. Use a fresh session even on retry. For path
+delivery give the restriction before the first read. If the packet is
+unreadable, stop instead of exploring the checkout. Submit the verdict
+in audit only on successful completion. Keep the built-in playbook's
+file-edit instruction subordinate to the hosted reply instructions.
