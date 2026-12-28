@@ -19,6 +19,9 @@ type StaleSpec = model.StaleSpec
 type Diagnostic = model.Diagnostic
 type AgentProfile = model.AgentProfile
 type PromptTransport = model.PromptTransport
+type HostPolicy = model.HostPolicy
+type HostRole = model.HostRole
+type AuditDelivery = model.AuditDelivery
 type BuildPolicy = model.BuildPolicy
 type BuildCachePolicy = model.BuildCachePolicy
 type BuildCacheEntry = model.BuildCacheEntry
@@ -29,6 +32,10 @@ const (
 	PromptFile   = model.PromptFile
 	PromptBoth   = model.PromptBoth
 	PromptNone   = model.PromptNone
+
+	AuditDisabled = model.AuditDisabled
+	AuditCommand  = model.AuditCommand
+	AuditToolFree = model.AuditToolFree
 
 	DecisionScoped   = model.DecisionScoped
 	DecisionUnscoped = model.DecisionUnscoped
@@ -48,6 +55,11 @@ func ResolveAgentCommand(config map[string]any, role, alias string) (command any
 // ResolveAgentProfile selects an agent and reports its prompt transport.
 func ResolveAgentProfile(config map[string]any, role, alias string) (AgentProfile, error) {
 	return fixture.ResolveAgentProfile(config, role, alias)
+}
+
+// ResolveHostPolicy resolves delegation roles and audit delivery from the approved configuration.
+func ResolveHostPolicy(config map[string]any) (HostPolicy, error) {
+	return fixture.ResolveHostPolicy(config)
 }
 
 // ResolveBuildPolicy reads the optional build settings from project configuration.

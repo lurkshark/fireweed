@@ -345,6 +345,10 @@ func Run(args []string, out, errOut io.Writer) int {
 		}
 	}
 	jsonMode := jsonOptions > 0
+	if len(tokens) > 0 && tokens[0] == "delegate" && (len(tokens) != 2 ||
+		(tokens[1] != "help" && tokens[1] != "--help" && tokens[1] != "-h")) {
+		return delegate(tokens[1:], jsonOptions, os.Stdin).write(out, errOut, jsonMode)
+	}
 	if jsonOptions > 1 && len(tokens) > 0 && tokens[0] == "recover" {
 		return failure(2, "U01", "", "Repeated option --json. "+usage(tokens)).write(out, errOut, jsonMode)
 	}

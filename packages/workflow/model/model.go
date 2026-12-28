@@ -33,6 +33,8 @@ type Request struct {
 	AgentAlias string
 	Quick      bool
 	Timeout    time.Duration
+	// InvocationID binds a delegated Done call to its reserved attempt.
+	InvocationID string
 }
 
 type Result struct {

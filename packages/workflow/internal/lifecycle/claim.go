@@ -25,13 +25,14 @@ import (
 )
 
 type claim struct {
-	Worktree   string           `json:"worktree"`
-	Slug       string           `json:"change"`
-	Path       string           `json:"path"`
-	Base       string           `json:"base"`
-	Approved   string           `json:"approved"`
-	Projection snapshotRecord   `json:"projection"`
-	Recovery   *pendingRecovery `json:"recovery,omitempty"`
+	Acquisition string           `json:"acquisition,omitempty"`
+	Worktree    string           `json:"worktree"`
+	Slug        string           `json:"change"`
+	Path        string           `json:"path"`
+	Base        string           `json:"base"`
+	Approved    string           `json:"approved"`
+	Projection  snapshotRecord   `json:"projection"`
+	Recovery    *pendingRecovery `json:"recovery,omitempty"`
 }
 
 func encodeClaim(root string, c claim) (string, error) {
@@ -40,6 +41,15 @@ func encodeClaim(root string, c claim) (string, error) {
 		return "", err
 	}
 	return gitstore.WriteBlob(root, data)
+}
+
+func encodeNewClaim(root string, c *claim) (string, error) {
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return "", err
+	}
+	c.Acquisition = fmt.Sprintf("%x", nonce)
+	return encodeClaim(root, *c)
 }
 
 func readClaim(root string, r ref) (claim, error) {
@@ -131,21 +141,29 @@ func (value snapshotFloat) MarshalYAML() (any, error) {
 }
 
 func (c claim) snapshot(root string) (project.Snapshot, error) {
-	snapshot := project.Snapshot{Root: root}
 	if len(c.Projection.Modules) == 0 || c.Base == "" ||
 		changeIdentity(c.Path).Slug != c.Slug || path.Dir(c.Path) != pendingDir {
-		return snapshot, failure("P02", c.Slug, "invalid approved snapshot or phase base")
+		return project.Snapshot{Root: root}, failure("P02", c.Slug, "invalid approved snapshot or phase base")
 	}
-	if err := yaml.Unmarshal([]byte(c.Projection.Config), &snapshot.Config); err != nil {
+	snapshot, err := c.Projection.snapshot(root)
+	if err != nil {
 		return snapshot, coded("P02", c.Slug, err)
 	}
 	if snapshot.Config == nil {
 		return snapshot, failure("P02", c.Slug, "missing approved configuration")
 	}
-	for _, record := range c.Projection.Modules {
+	return snapshot, nil
+}
+
+func (s snapshotRecord) snapshot(root string) (project.Snapshot, error) {
+	snapshot := project.Snapshot{Root: root}
+	if err := yaml.Unmarshal([]byte(s.Config), &snapshot.Config); err != nil {
+		return snapshot, err
+	}
+	for _, record := range s.Modules {
 		module := record.Module
 		if err := yaml.Unmarshal([]byte(record.Frontmatter), &module.Document.Frontmatter); err != nil {
-			return snapshot, coded("P02", c.Slug, err)
+			return snapshot, err
 		}
 		snapshot.Modules = append(snapshot.Modules, module)
 	}
@@ -329,7 +347,7 @@ func Release(root, selector string) error {
 		if held.Recovery != nil {
 			return held.restorationPendingError()
 		}
-		return releaseClaim(repo.Root, held.Slug, oid)
+		return releaseOwnedClaim(repo, held, oid)
 	}
 	paths, err := changePaths(repo.Root, "", pendingDir)
 	if err != nil {
@@ -357,7 +375,20 @@ func Release(root, selector string) error {
 	if held.Recovery != nil {
 		return held.restorationPendingError()
 	}
-	return releaseClaim(repo.Root, ch.Slug, oid)
+	return releaseOwnedClaim(repo, held, oid)
+}
+
+func releaseOwnedClaim(repo gitstore.Repository, held claim, oid string) error {
+	return invalidateClaimInvocation(repo, held, oid, func(updates []refUpdate) error {
+		if len(updates) == 0 {
+			return releaseClaim(repo.Root, held.Slug, oid)
+		}
+		commands := fmt.Sprintf("delete %s %s\n", claimsPrefix+held.Slug, oid) + updates[0].command()
+		if _, err := gitInput(repo.Root, []byte(commands), nil, "update-ref", "--stdin"); err != nil {
+			return coded("P02", held.Slug, err)
+		}
+		return nil
+	})
 }
 
 func releaseClaim(root, slug, oid string) error {
@@ -563,7 +594,7 @@ func start(root, selector string, attempt int) (model.State, error) {
 	}
 
 	c := claim{Worktree: root, Slug: change.Slug, Path: change.Path, Base: repo.Head, Approved: approvedText, Projection: projection}
-	oid, err := encodeClaim(root, c)
+	oid, err := encodeNewClaim(root, &c)
 	if err != nil {
 		return state, coded("P02", change.Slug, err)
 	}

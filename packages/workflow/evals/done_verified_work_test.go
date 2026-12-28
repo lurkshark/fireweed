@@ -23,7 +23,23 @@ const (
 
 func verifiedWorkFixture(t *testing.T, phase string) (root, control string, held workflow.State) {
 	t.Helper()
-	root = blockFixture(t, "audit:\n  enabled: false\nbudgets:\n  verify_time: 1s\n", "", "", "", "")
+	root, control = countingWorkFixture(t, "audit:\n  enabled: false\n")
+	held = start(t, root)
+	if phase == "impl" {
+		result, err := done(root)
+		if err != nil || result.State.Phase != "impl" {
+			t.Fatalf("fixture evals Done = phase %q, error %v", result.State.Phase, err)
+		}
+		held = result.State
+		write(t, root, doneActual, "ready\n")
+	}
+	write(t, control, "calls", "")
+	return root, control, held
+}
+
+func countingWorkFixture(t *testing.T, configExtra string) (root, control string) {
+	t.Helper()
+	root = blockFixture(t, configExtra+"budgets:\n  verify_time: 1s\n", "", "", "", "")
 	exposeRunArtifacts(t, root)
 	control = t.TempDir()
 	config := readFile(t, root, "fireweed.yaml")
@@ -71,17 +87,7 @@ if [ -f "$1/pause-boundaries" ]; then
 fi
 `)
 	commit(t, root, "approve counting verification hooks and work inputs")
-	held = start(t, root)
-	if phase == "impl" {
-		result, err := done(root)
-		if err != nil || result.State.Phase != "impl" {
-			t.Fatalf("fixture evals Done = phase %q, error %v", result.State.Phase, err)
-		}
-		held = result.State
-		write(t, root, doneActual, "ready\n")
-	}
-	write(t, control, "calls", "")
-	return root, control, held
+	return root, control
 }
 
 func assertDoneHooks(t *testing.T, control string, want ...string) {

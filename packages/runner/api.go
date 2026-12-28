@@ -28,6 +28,15 @@ type DrillRequest = model.DrillRequest
 type DrillResult = model.DrillResult
 type ReviewChallengeRequest = model.ReviewChallengeRequest
 type ReviewChallengeResult = model.ReviewChallengeResult
+type HostRequest = model.HostRequest
+type HostCapabilities = model.HostCapabilities
+type HostResult = model.HostResult
+type HostEnvelope = model.HostEnvelope
+type HostChecks = model.HostChecks
+type CompleteHostRequest = model.CompleteHostRequest
+type CommandAuditRequest = model.CommandAuditRequest
+type HostInvocationRequest = model.HostInvocationRequest
+type HostSettlement = model.HostSettlement
 
 const (
 	OutcomeLaunchFailure       = model.OutcomeLaunchFailure
@@ -47,6 +56,7 @@ const (
 	ActionApplied       = model.ActionApplied
 	ActionBlocked       = model.ActionBlocked
 	ActionStop          = model.ActionStop
+	ActionCancel        = model.ActionCancel
 
 	RunCompleted   = model.RunCompleted
 	RunMaxReached  = model.RunMaxReached
@@ -75,6 +85,31 @@ func Drill(ctx context.Context, request DrillRequest) (DrillResult, error) {
 
 func ReviewChallenge(ctx context.Context, request ReviewChallengeRequest) (ReviewChallengeResult, error) {
 	return challenge.Review(ctx, request)
+}
+
+// RequestHost prepares or recovers one hosted attempt for the coordinator.
+func RequestHost(ctx context.Context, request HostRequest) (HostResult, error) {
+	return next.RequestHost(ctx, request)
+}
+
+// CompleteHost submits the terminal result of a hosted worker or audit session.
+func CompleteHost(ctx context.Context, request CompleteHostRequest) (HostSettlement, error) {
+	return next.CompleteHost(ctx, request)
+}
+
+// RunCommandAudit executes one command audit for a held delegated run.
+func RunCommandAudit(ctx context.Context, request CommandAuditRequest) (HostSettlement, error) {
+	return next.RunCommandAudit(ctx, request)
+}
+
+// HostStatus describes a hosted delivery and any recorded settlement.
+func HostStatus(ctx context.Context, request HostInvocationRequest) (HostSettlement, error) {
+	return next.HostStatus(ctx, request)
+}
+
+// CancelHost invalidates a delivery or resolves an interrupted settlement.
+func CancelHost(ctx context.Context, request HostInvocationRequest) (HostSettlement, error) {
+	return next.CancelHost(ctx, request)
 }
 
 func IsUsageStop(err error) bool {

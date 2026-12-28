@@ -29,7 +29,7 @@ func Test_AST_085_InitCodexStdinMigration(t *testing.T) {
 		"(?m)\\bfireweed[ \\t]+doctor[ \\t]*(?:`|[.!]|$|[ \\t](?:--json\\b|(?:to|with|without|after)\\s))",
 		"agent-enabled fireweed doctor check")
 
-	for _, example := range initHelpAgentExamples(page) {
+	for _, example := range helpAgentExamples(page) {
 		for _, alias := range example.Stdin {
 			if isCodexStdinCommand(example.Commands[alias]) {
 				return
@@ -77,13 +77,14 @@ func requireInitHelpGuidance(t *testing.T, page, description string, terms ...st
 	t.Errorf("init help must explain %s", description)
 }
 
-type initHelpAgentExample struct {
+type helpAgentExample struct {
+	Default  string         `yaml:"default"`
 	Commands map[string]any `yaml:"commands"`
 	Stdin    []string       `yaml:"stdin"`
 }
 
-func initHelpAgentExamples(page string) []initHelpAgentExample {
-	var examples []initHelpAgentExample
+func helpAgentExamples(page string) []helpAgentExample {
+	var examples []helpAgentExample
 	lines := strings.Split(page, "\n")
 	for i, line := range lines {
 		if strings.TrimSpace(line) != "agent:" {
@@ -98,7 +99,7 @@ func initHelpAgentExamples(page string) []initHelpAgentExample {
 			}
 			end++
 		}
-		var config struct{ Agent initHelpAgentExample }
+		var config struct{ Agent helpAgentExample }
 		if err := yaml.Unmarshal([]byte(strings.Join(lines[i:end], "\n")), &config); err == nil {
 			examples = append(examples, config.Agent)
 		}

@@ -23,32 +23,37 @@ import (
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
 
-func audit(ctx context.Context, state workflow.State, request model.AgentRequest, promptPolicy policy.Prompt, feedback string, repair *contracts.MissingAuditExplanationError) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
+type auditInput struct {
+	files      map[string]workspace.File
+	heldChange workspace.File
+	review     string
+	prompt     string
+}
+
+func audit(ctx context.Context, state workflow.State, request model.AgentRequest, promptPolicy policy.Prompt, feedback string, repair *contracts.MissingAuditExplanationError) (invoke.AttemptResult, bool, error, error) {
+	input, err := prepareAuditInput(state, promptPolicy.Mode)
+	if err != nil {
+		return invoke.AttemptResult{}, false, nil, err
+	}
+	return runAudit(ctx, state, request, promptPolicy, input, auditPrompt(input.prompt, feedback, repair), repair)
+}
+
+func prepareAuditInput(state workflow.State, mode string) (auditInput, error) {
 	source, changePath := state.Snapshot.Root, state.Change.Path
 	base, err := gitstore.ReadAt(source, state.PhaseBase, changePath)
 	if err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 	approved, err := contracts.ParseDocument(string(base))
 	if err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 	scope, correcting := approved.Frontmatter["eval_correction"]
 	if correcting {
 		if err := checkCorrectionAuditor(state, scope); err != nil {
-			return agent, false, nil, err
+			return auditInput{}, err
 		}
 	}
-
-	root, err := os.MkdirTemp("", "fireweed-audit-*")
-	if err != nil {
-		return agent, false, nil, err
-	}
-	defer func() {
-		if err := os.RemoveAll(root); err != nil {
-			stepErr = errors.Join(stepErr, fmt.Errorf("remove audit workspace: %w", err))
-		}
-	}()
 
 	var target project.Module
 	for _, module := range state.Snapshot.Modules {
@@ -58,18 +63,18 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 		}
 	}
 	if target.Name == "" {
-		return agent, false, nil, fmt.Errorf("audit module %q is missing", state.Change.Module)
+		return auditInput{}, fmt.Errorf("audit module %q is missing", state.Change.Module)
 	}
 	change, err := readAuditInput(source, changePath)
 	if err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 	heldChange := change
 	var review string
 	if correcting {
 		doc, err := contracts.ParseDocument(change.Data)
 		if err != nil {
-			return agent, false, nil, err
+			return auditInput{}, err
 		}
 		review, _ = contracts.Section(doc.Body, "Challenge review")
 		if review != "" {
@@ -80,11 +85,11 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	}
 	spec, err := contracts.RenderDocument(target.Document)
 	if err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 	book, err := auditPlaybook(source)
 	if err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 
 	specPath := path.Join(target.Dir, "SPEC.md")
@@ -93,16 +98,16 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	fmt.Fprintf(&prompt, "# Change (%s)\n%s\n\n# Projected spec (%s)\n%s\n\n# Playbook\n%s\n",
 		changePath, change.Data, specPath, spec, book)
 	if err := writeAuditScope(&prompt, state, approved); err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 	moduleDir, err := auditSourceInfo(source, target.Dir)
 	if err != nil {
-		return agent, false, nil, err
+		return auditInput{}, err
 	}
 	if !moduleDir.IsDir() {
-		return agent, false, nil, fmt.Errorf("audit module path %q must be a directory", target.Dir)
+		return auditInput{}, fmt.Errorf("audit module path %q must be a directory", target.Dir)
 	}
-	compact := promptPolicy.Mode == "compact"
+	compact := mode == "compact"
 	prompt.WriteString("\n# Evals\n")
 	if compact {
 		prompt.WriteString("Open these files in the audit workspace to inspect their contents.\n\n")
@@ -122,7 +127,7 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 			}
 			return nil
 		}
-		if workspace.Zone(state.Snapshot, target, name) != "evals" {
+		if workspace.Owner(state.Snapshot, name).Name != target.Name || workspace.Zone(state.Snapshot, target, name) != "evals" {
 			return nil
 		}
 		file, err := readAuditInput(source, name)
@@ -138,12 +143,36 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 		return nil
 	})
 	if err != nil {
+		return auditInput{}, err
+	}
+	return auditInput{files: inputs, heldChange: heldChange, review: review, prompt: prompt.String()}, nil
+}
+
+func auditPrompt(base, feedback string, repair *contracts.MissingAuditExplanationError) string {
+	if repair == nil {
+		return base + feedback
+	}
+	var prompt strings.Builder
+	prompt.WriteString(base)
+	prompt.WriteString(feedback)
+	writeAuditRepair(&prompt, repair.Findings)
+	return prompt.String()
+}
+
+func runAudit(ctx context.Context, state workflow.State, request model.AgentRequest, promptPolicy policy.Prompt, input auditInput, prompt string, repair *contracts.MissingAuditExplanationError) (agent invoke.AttemptResult, invoked bool, invocationErr, stepErr error) {
+	root, err := os.MkdirTemp("", "fireweed-audit-*")
+	if err != nil {
 		return agent, false, nil, err
 	}
+	defer func() {
+		if err := os.RemoveAll(root); err != nil {
+			stepErr = errors.Join(stepErr, fmt.Errorf("remove audit workspace: %w", err))
+		}
+	}()
 	if err := workspace.Init(ctx, root); err != nil {
 		return agent, false, nil, err
 	}
-	for name, file := range inputs {
+	for name, file := range input.files {
 		if err := file.Put(root, name); err != nil {
 			return agent, false, nil, err
 		}
@@ -153,14 +182,10 @@ func audit(ctx context.Context, state workflow.State, request model.AgentRequest
 	}
 
 	request.Snapshot.Root = root
-	prompt.WriteString(feedback)
-	if repair != nil {
-		writeAuditRepair(&prompt, repair.Findings)
-	}
-	request.Prompt = prompt.String()
+	request.Prompt = prompt
 	agent, invoked, invocationErr, stepErr = invokePhase(ctx, request, promptPolicy)
 	if invoked {
-		stepErr = importAudit(root, source, changePath, inputs, heldChange, review, repair)
+		stepErr = importAudit(root, state.Snapshot.Root, state.Change.Path, input.files, input.heldChange, input.review, repair)
 	}
 	return agent, invoked, invocationErr, stepErr
 }
@@ -335,7 +360,7 @@ func importAudit(root, heldRoot, changePath string, inputs map[string]workspace.
 	if repair != nil {
 		verdict, _ := contracts.Section(body, "Audit")
 		if !slices.Equal(auditFindingIdentities(verdict), repair.Findings) {
-			return auditRepairRejection{reject(errors.New("explanation repair must preserve every finding's ID, exact quote, order and untestable flag"))}
+			return auditRepairRejection{reject(errors.New(auditRepairFailure))}
 		}
 	}
 	if unchanged {

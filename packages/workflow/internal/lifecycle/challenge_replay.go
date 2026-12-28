@@ -166,7 +166,7 @@ func publishRestoration(ctx context.Context, state model.State, doc contracts.Do
 	held.Recovery = &pendingRecovery{Original: state.Head, Challenge: &model.Challenge{
 		ID: challenge.ID, Path: challenge.Path, AttemptRef: challenge.AttemptRef, AttemptOID: challenge.AttemptOID,
 	}}
-	oid, err := encodeClaim(root, held)
+	oid, err := encodeNewClaim(root, &held)
 	if err != nil {
 		return state, err
 	}

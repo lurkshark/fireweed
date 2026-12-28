@@ -30,6 +30,30 @@ type RecoverRequest = model.RecoverRequest
 type ReviewRequest = model.ReviewRequest
 type GCRequest = model.GCRequest
 type GCResult = model.GCResult
+type ReserveInvocationRequest = model.ReserveInvocationRequest
+type InvocationRecord = model.InvocationRecord
+type InvocationStatus = model.InvocationStatus
+type InvocationHostReport = model.InvocationHostReport
+type FinishInvocationRequest = model.FinishInvocationRequest
+type FinishInvocationResult = model.FinishInvocationResult
+type InvocationDisposition = model.InvocationDisposition
+type InvocationRecoveryAction = model.InvocationRecoveryAction
+
+const (
+	InvocationPending            = model.InvocationPending
+	InvocationCancelled          = model.InvocationCancelled
+	InvocationExpired            = model.InvocationExpired
+	InvocationConsumed           = model.InvocationConsumed
+	InvocationCompleting         = model.InvocationCompleting
+	InvocationInterrupted        = model.InvocationInterrupted
+	InvocationAdvanced           = model.InvocationAdvanced
+	InvocationBlocked            = model.InvocationBlocked
+	InvocationVerificationFailed = model.InvocationVerificationFailed
+	InvocationHostFailed         = model.InvocationHostFailed
+	InvocationInspect            = model.InvocationInspect
+	InvocationCancel             = model.InvocationCancel
+	InvocationReserve            = model.InvocationReserve
+)
 
 func Start(root, change string) (State, error) { return lifecycle.Start(root, change) }
 func StartFromAttempt(root, change string, attempt int) (State, error) {
@@ -43,6 +67,28 @@ func Approved(root string) (ApprovedSnapshot, bool, error) {
 func Commits(root, change string) ([]string, error) { return lifecycle.Commits(root, change) }
 func Abandon(root, change string) (string, error)   { return lifecycle.Abandon(root, change) }
 func Release(root, change string) error             { return lifecycle.Release(root, change) }
+
+// ReserveInvocation allocates or recovers an attempt for the exact held claim.
+func ReserveInvocation(request ReserveInvocationRequest) (InvocationRecord, error) {
+	return lifecycle.ReserveInvocation(request)
+}
+
+// Invocation reads a known ID or the current outstanding invocation when id is empty.
+// The boolean reports whether the requested record exists.
+func Invocation(root, id string) (InvocationRecord, bool, error) {
+	return lifecycle.Invocation(root, id)
+}
+
+// FinishInvocation settles the delivery for a reservation.
+func FinishInvocation(ctx context.Context, request FinishInvocationRequest) (FinishInvocationResult, error) {
+	return lifecycle.FinishInvocation(ctx, request)
+}
+
+// CancelInvocation invalidates a pending invocation or resolves an interrupted completion.
+func CancelInvocation(root, id string) error {
+	return lifecycle.CancelInvocation(root, id)
+}
+
 func Verify(ctx context.Context, request Request) (Result, error) {
 	return lifecycle.Verify(ctx, request)
 }

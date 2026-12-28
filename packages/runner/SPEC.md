@@ -161,10 +161,11 @@ invocation. On a clean usage stop it MUST retain already-applied results and
 propagate the stop classification.
 
 ### RUN-033
-When the calling worktree already holds a queued step, Next MUST resume that
-owned State using its approved snapshot without a fresh Start, retaining its
-run, phase, assigned IDs and work. Existing approval and unapproved-work bounds
-MUST remain enforced for starting another change.
+When the calling worktree already holds a queued step without a pending or
+interrupted host invocation, Next MUST resume that owned State using its
+approved snapshot without a fresh Start, retaining its run, phase, assigned
+IDs and work. Existing approval and unapproved-work bounds MUST remain
+enforced for starting another change.
 
 ### RUN-034
 IsUsageStop MUST recognize clean usage-stop errors through wrapping and return
@@ -461,6 +462,100 @@ MUST preserve original warning severity and error outcomes.
 When an observer is supplied, Run MUST deliver each verification record
 once before the next agent invocation or return. The ordered records MUST
 match the returned history, including when the run stops early.
+
+### RUN-100
+RequestHost MUST reject a change absent from both the local and shared base
+with P01, satisfying IsApprovalRequired, before reserving an invocation or
+creating a payload. It MUST likewise refuse challenge review and pending
+corrections or replays with P01 naming the supported path.
+
+### RUN-101
+RequestHost MUST require explicit host support for fresh history,
+cancellation and any required model and effort before delivering a worker
+prompt. It MUST refuse disabled delegation, missing required support or
+unsupported execution policies with a named remedy and no dispatch. It MUST
+report host declarations, including whether workers are confined to the
+workspace, separately from checked facts.
+
+### RUN-102
+A worker payload MUST contain the approved evals or impl context and
+permitted zones for the held checkout, respecting context mode, findings,
+retry evidence and prompt budget. RequestHost MUST supply the full payload
+without putting it in argv or environment. An over-budget prompt MUST stop
+before dispatch without truncation.
+
+### RUN-103
+RequestHost MUST recover the same live request and original bytes after
+restart without launching a worker. It MUST refuse changed protected
+inputs or damaged payloads without refreshing the deadline. It MUST refuse to
+redeliver a cancelled or settled payload without disturbing worker edits.
+
+### RUN-104
+CompleteHost MUST require a fresh reported session matching the reserved
+role and required settings. It MUST submit success through FinishInvocation
+and report claim state, action, diagnostics and measured budgets.
+Host-reported success MUST NOT override a failed check or an owner stop.
+
+### RUN-105
+After failed verification the next worker request MUST have a fresh ID
+and the original sequence context plus latest failure detail. Evals MUST
+share its allowance across audit returns and restarts. Exhaustion MUST save
+and block through workflow with the retained attempt reference before
+further dispatch.
+
+### RUN-106
+When a submission matching a pending evals or impl invocation finds worker
+commits on top of its phase base, CompleteHost MUST soft-reset to that base
+before verification or return, retaining working-tree and index work, and
+return the RUN-028 P05 warning. It MUST reject a HEAD that does not descend
+from the phase base without moving it.
+
+### RUN-107
+While a host invocation is pending or its completion was interrupted, Next
+and Run MUST refuse that claim with P01 identifying the invocation, without
+launching an agent. After a delivered request ends unsettled, including by
+timeout, cancellation, release or abandonment, RequestHost MUST require a
+host report that the old session has stopped before another dispatch to that
+checkout. A settled or invalidated request MUST cease exposing the prompt.
+
+### RUN-108
+Failure, cancellation, timeout and usage stop MUST remain distinguishable
+with the claim and edits recoverable and no implicit relaunch. HostStatus
+MUST distinguish waiting for a host from an interrupted settlement.
+CancelHost MUST invalidate outstanding delivery without clearing spent
+attempts or reporting remote process termination as verified.
+
+### RUN-109
+Hosted audit MUST require fresh history and enforced absence of tools
+and filesystem access before delivery. Its self-contained payload MUST
+include only the change, projected target spec, target evals, selected audit
+playbook with pass and reconsideration scopes, and reply instructions. It
+MUST refuse escaping links or an oversized payload before dispatch.
+
+### RUN-110
+Reply instructions MUST tell the auditor to return the Audit section as its
+reply, taking precedence over embedded or custom playbook text that asks for
+a file edit. On a retry they MUST include the latest audit submission failure
+and, for missing explanations, the finding identities and example required by
+RUN-083. They MUST NOT include worker context.
+
+### RUN-111
+CompleteHost MUST accept only a single Audit section for the outstanding
+auditor ID and apply the ordinary Audit edit and verification rules. It
+MUST reject worker submissions, outside edits and cross-session replay
+without importing them. A formatting retry MUST preserve disputed findings.
+
+### RUN-112
+For command audit RunCommandAudit MUST invoke only the approved auditor
+in the fresh restricted workspace of RUN-045 through RUN-049. It MUST
+return its bounded outcome without running implementation. An unavailable
+mode MUST stop without substitution.
+
+### RUN-113
+Both audit modes MUST enforce the existing findings scope, audit rounds
+and independent audit and impl allowances after restart. A return to evals MUST
+deliver prior findings to a fresh worker. An untestable clause or excess
+round MUST preserve Questions and stop at the ordinary review block.
 
 ## Decisions
 

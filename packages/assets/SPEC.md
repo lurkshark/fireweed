@@ -413,6 +413,40 @@ Help MUST list decisions and its command page MUST show module lookup by
 spec ID and by origin, describing shared, unscoped and superseded results
 and how to inspect full context.
 
+### AST-098
+CommandHelp for delegate MUST contrast manual start, context, verify and
+done with resumable dispatch. It MUST show a Codex coordinator loop for
+a findings round and re-audit, specifying exactly what each session
+receives and returns. It MUST describe the command auditor alternative.
+
+### AST-099
+The guide MUST distinguish host claims about fresh history and tool limits
+from Fireweed input, zone and transition checks. It MUST explain refusal,
+interruption, stale completion and owner recovery. It MUST identify the
+command-only scope of doctor, drills and challenge review.
+
+### AST-100
+The guide MUST state that claims, invocations, saved attempts and
+uncommitted edits exist only in the local clone and are lost with its
+container. It MUST explain that a new clone can resume only from pushed phase
+commits and that Fireweed never pushes. It MUST tell coordinators to allow
+delegate complete the full verification time.
+
+### AST-101
+The next guide MUST include an argv example of acpx exec using
+{prompt_file}, explicit model, effort and adapter write mode, quiet output,
+unattended permission and authentication policy, and zero client prompt
+retries. It MUST explain the difference between a fresh invocation and
+transcript retention.
+
+### AST-102
+The guide MUST explain how command status, partial logs and usage matching
+reach Fireweed and which protocol events remain opaque. It MUST distinguish
+client tool flags from an adapter sandbox and describe independent
+credentials and restricted audit inputs. It MUST warn that a denied
+permission request can fail an invocation after its edits are complete and
+that raw JSON output can make the doctor reply check pass without a reply.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

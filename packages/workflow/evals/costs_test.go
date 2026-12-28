@@ -153,7 +153,7 @@ func Test_FLOW_098_ModuleJUnitCostsAndHeldZoneLineCounts(t *testing.T) {
 if [ "$1" = alpha ]; then
   if [ -f packages/alpha/internal/ready ]; then failure=''; code=0
   else failure='<failure/>'; code=1; fi
-  printf '<testsuite><testcase name="ALP-001 ALP-002" classname="ALP-001" time="1.25">%s</testcase><testcase name="ALP-001 second" time="0.5"/></testsuite>' "$failure" > "$2"
+  printf '<testsuite><testcase name="ALP-001 ALP-002" classname="ALP-001" time="1.25"/><testcase name="ALP-001 second" time="0.5">%s</testcase></testsuite>' "$failure" > "$2"
   exit "$code"
 fi
 printf '<testsuite><testcase name="BET-001" time="2"/></testsuite>' > "$2"

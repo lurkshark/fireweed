@@ -86,7 +86,7 @@ func parseChallenge(notes string, fences []challengeFence) (model.Challenge, err
 	}, nil
 }
 
-func submitChallenge(result model.Result, held claim, declaringBlock bool, workerAlias, notes string, fences []challengeFence) (model.Result, error) {
+func submitChallenge(result model.Result, held claim, declaringBlock bool, workerAlias, notes string, fences []challengeFence, completion *invocationCompletion) (model.Result, error) {
 	state := result.State
 	if _, err := verifyApproval(state, held, declaringBlock); err != nil {
 		return result, err
@@ -102,7 +102,7 @@ func submitChallenge(result model.Result, held claim, declaringBlock bool, worke
 		return result, err
 	}
 	reason := fmt.Sprintf("eval challenge for %s pending review", challenge.ID)
-	blocked, err := saveBlock(state, held, reason, "", &challenge, workerAlias)
+	blocked, err := saveBlock(state, held, reason, "", &challenge, workerAlias, completion)
 	result.State = blocked.State
 	result.PendingChallenge = pendingChallenge(result.State.Change.Document)
 	if err != nil {

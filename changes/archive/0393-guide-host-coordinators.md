@@ -1,5 +1,7 @@
 ---
 module: assets
+phase: applied
+run: 20261228T114746-c49234383ce0777e54b8bf48
 ---
 
 ## Motivation
@@ -15,19 +17,19 @@ command guides and the restricted audit playbook.
 
 ## Added
 
-### new:host-guide
+### AST-098
 CommandHelp for delegate MUST contrast manual start, context, verify and
 done with resumable dispatch. It MUST show a Codex coordinator loop for
 a findings round and re-audit, specifying exactly what each session
 receives and returns. It MUST describe the command auditor alternative.
 
-### new:host-trust
+### AST-099
 The guide MUST distinguish host claims about fresh history and tool limits
 from Fireweed input, zone and transition checks. It MUST explain refusal,
 interruption, stale completion and owner recovery. It MUST identify the
 command-only scope of doctor, drills and challenge review.
 
-### new:host-durability
+### AST-100
 The guide MUST state that claims, invocations, saved attempts and
 uncommitted edits exist only in the local clone and are lost with its
 container. It MUST explain that a new clone can resume only from pushed phase
@@ -103,3 +105,21 @@ a role. On Codex use an empty-history session, not a fork of this chat.
 A shared checkout and instructions cannot enforce an auditor read boundary.
 Stop if the host cannot disable tools. Do not claim a provider deleted
 history. Show a 2 MiB file transfer, cancel and resume in an offline example.
+
+The Help overview and command-page registration can be implemented in
+`packages/assets/internal/content/content.go` and `packages/assets/internal/content/command_help.go`.
+Both are implementation-writable. The existing public help functions expose
+the new text.
+
+Fail-first verification found that Help omits delegate and CommandHelp returns
+an unknown-command error for AST-098, AST-099 and AST-100. Existing TypeScript
+recipe evals also encountered subprocess EPERM errors in this sandbox.
+## Audit
+
+No findings; checked AST-098, AST-099, AST-100
+## Provenance
+
+- evals 2026-12-28T11:55:10.688393346Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=205 failing=3 passing=202
+- audit 2026-12-28T11:55:29.908723853Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- impl 2026-12-28T12:48:48.376174435Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=2234 failing=0 passing=2234
+
