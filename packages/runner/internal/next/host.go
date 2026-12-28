@@ -22,19 +22,40 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	if ctx.Err() != nil {
 		return result, context.Cause(ctx)
 	}
+	repo, err := gitstore.Inspect(request.Root)
+	if err != nil {
+		return result, err
+	}
+	unlock, err := lockHostWorktree(repo)
+	if err != nil {
+		return result, err
+	}
+	defer unlock()
+	history, err := readHostHistory(repo)
+	if err != nil {
+		return result, err
+	}
 	var record workflow.InvocationRecord
-	var found bool
 	if request.InvocationID != "" {
-		var err error
-		record, found, err = workflow.Invocation(request.Root, request.InvocationID)
+		record, err = lookupHost(repo.Root, request.InvocationID)
 		if err != nil {
 			return result, err
 		}
-		if !found {
-			return result, hostPrecondition(request.Change, "unknown hosted invocation %q", request.InvocationID)
-		}
 		if record.Status != workflow.InvocationPending {
-			return result, hostPrecondition(record.Change, "invocation %q is %s. Inspect its status", record.ID, record.Status)
+			err := closeKnownHostDelivery(repo, record, history, history.find(record.ID))
+			return result, policy.WithSecondary(hostUnavailable(record), err)
+		}
+	}
+	if err := history.reconcile(repo, request.StoppedInvocationID); err != nil {
+		return result, err
+	}
+	if request.InvocationID == "" {
+		record, _, err = workflow.Invocation(repo.Root, "")
+		if err != nil {
+			return result, err
+		}
+		if record.ID != "" && record.Status != workflow.InvocationPending {
+			return result, hostUnavailable(record)
 		}
 	}
 	state, err := hostedWorkerState(request.Root, request.Change)
@@ -52,28 +73,26 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	if err != nil {
 		return result, err
 	}
-	if request.InvocationID == "" {
-		record, found, err = workflow.Invocation(state.Snapshot.Root, "")
+	if record.ID != "" {
+		delivery, err := recoverHost(ctx, repo, state, role, promptPolicy, request, record)
 		if err != nil {
 			return result, err
 		}
-	}
-	repo, err := gitstore.Inspect(state.Snapshot.Root)
-	if err != nil {
-		return result, err
-	}
-	if found {
-		if record.Status != workflow.InvocationPending {
-			return result, hostPrecondition(record.Change, "invocation %q is %s. Inspect its status", record.ID, record.Status)
+		if err := history.remember(repo, record, promptPolicy.Mode, delivery.Envelope.PromptBytes); err != nil {
+			return result, err
 		}
-		return recoverHost(ctx, repo, state, role, promptPolicy, request, record)
+		return delivery, nil
 	}
 
 	protected, err := hostProtectedInputs(state)
 	if err != nil {
 		return result, err
 	}
-	base, feedback, err := hostPrompt(repo, state, request.RetryOf, promptPolicy.Mode)
+	retry, err := hostRetry(repo, state, history, request.RetryOf)
+	if err != nil {
+		return result, err
+	}
+	base, feedback, err := hostPrompt(repo, state, retry, promptPolicy.Mode)
 	if err != nil {
 		return result, err
 	}
@@ -91,7 +110,10 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	if ctx.Err() != nil {
 		return result, context.Cause(ctx)
 	}
-	metadata := hostPayloadMetadata{BaseBytes: len(base), Protected: protected, RetryOf: request.RetryOf}
+	metadata := hostPayloadMetadata{
+		BaseBytes: len(base), Protected: protected, RetryOf: retry.ID, ContextMode: promptPolicy.Mode,
+		Model: role.Model, Effort: role.Effort,
+	}
 	promptID, payload, discard, err := saveHostPayload(repo, metadata, prompt)
 	if err != nil {
 		return result, err
@@ -102,10 +124,21 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 		AttemptLimit: policy.Attempts(state.Snapshot.Config), Timeout: timeout,
 	})
 	if err != nil {
-		return result, policy.WithSecondary(err, discard())
+		cleanup := discard()
+		// Workflow checks the persistent allowance, including audit returns
+		// and any reopening by Recover.
+		if code, _, _ := contracts.ErrorCode(err); code == "P01" && err.Error() == state.Phase+" invocation allowance exhausted" {
+			var failure *project.Diagnostic
+			if retry.Outcome != nil {
+				failure = retry.Outcome.Failure
+			}
+			err = blockHostExhaustion(state, failure)
+		}
+		return result, policy.WithSecondary(err, cleanup)
 	}
-	// The ledger now owns the payload reference. Keep it even if this call
-	// is interrupted before the coordinator receives the reply.
+	if err := history.remember(repo, record, promptPolicy.Mode, len(prompt)); err != nil {
+		return result, err
+	}
 	if ctx.Err() != nil {
 		return result, context.Cause(ctx)
 	}
@@ -185,7 +218,7 @@ func recoverHost(ctx context.Context, repo gitstore.Repository, state workflow.S
 	if !matchesHostedWorker(state, record) || record.AgentAlias != role.Alias {
 		return result, hostPrecondition(state.Change.Path, "invocation %q does not match the held worker phase. Inspect its status", record.ID)
 	}
-	metadata, prompt, payload, err := readHostPayload(repo, record)
+	metadata, prompt, payload, err := readHostPayload(repo, record, deliveryPrompt)
 	if err != nil {
 		return result, err
 	}
@@ -222,12 +255,41 @@ func requirePendingHost(root string, record workflow.InvocationRecord) error {
 }
 
 func matchesHostedWorker(state workflow.State, record workflow.InvocationRecord) bool {
-	return record.Worktree == state.Snapshot.Root && record.Run == state.Run && record.Change == state.Change.Path &&
-		record.Phase == state.Phase && record.Role == "worker" && record.ClaimOID == state.ClaimOID && record.PhaseBase == state.PhaseBase
+	return sameHostSequence(state, record) && record.ClaimOID == state.ClaimOID
 }
 
-func hostPrompt(repo gitstore.Repository, state workflow.State, retryOf, mode string) (base, feedback string, err error) {
-	if retryOf == "" {
+func sameHostSequence(state workflow.State, record workflow.InvocationRecord) bool {
+	return record.Worktree == state.Snapshot.Root && record.Run == state.Run && record.Change == state.Change.Path &&
+		record.Phase == state.Phase && record.Role == "worker" && record.PhaseBase == state.PhaseBase
+}
+
+func hostRetry(repo gitstore.Repository, state workflow.State, history hostHistory, retryOf string) (workflow.InvocationRecord, error) {
+	for i := len(history) - 1; i >= 0; i-- {
+		delivery := history[i]
+		if delivery.PhaseBase != state.PhaseBase {
+			continue
+		}
+		record, err := lookupHost(repo.Root, delivery.ID)
+		if err != nil {
+			return record, err
+		}
+		if !sameHostSequence(state, record) || record.Status != workflow.InvocationConsumed ||
+			record.Outcome == nil || record.Outcome.Disposition != workflow.InvocationVerificationFailed || record.Outcome.Failure == nil {
+			continue
+		}
+		if retryOf == "" || retryOf == record.ID {
+			return record, nil
+		}
+		break
+	}
+	if retryOf != "" {
+		return workflow.InvocationRecord{}, hostPrecondition(state.Change.Path, "retry requires the latest settled verification failure for this held worker phase")
+	}
+	return workflow.InvocationRecord{}, nil
+}
+
+func hostPrompt(repo gitstore.Repository, state workflow.State, retry workflow.InvocationRecord, mode string) (base, feedback string, err error) {
+	if retry.ID == "" {
 		context, err := workflow.Context(repo.Root, state.Change.Path, mode == "full")
 		if err != nil {
 			return "", "", err
@@ -235,19 +297,11 @@ func hostPrompt(repo gitstore.Repository, state workflow.State, retryOf, mode st
 		return context + hostZones(state), "", nil
 	}
 
-	record, found, err := workflow.Invocation(repo.Root, retryOf)
+	metadata, prompt, _, err := readHostPayload(repo, retry, retryPrompt)
 	if err != nil {
 		return "", "", err
 	}
-	if !found || !matchesHostedWorker(state, record) || record.Status != workflow.InvocationConsumed ||
-		record.Outcome == nil || record.Outcome.Disposition != workflow.InvocationVerificationFailed || record.Outcome.Failure == nil {
-		return "", "", hostPrecondition(state.Change.Path, "retry requires a settled verification failure for this held worker phase")
-	}
-	metadata, prompt, _, err := readHostPayload(repo, record)
-	if err != nil {
-		return "", "", err
-	}
-	return prompt[:metadata.BaseBytes], verificationFeedback(record.Outcome.Result, errors.New(record.Outcome.Failure.Message)), nil
+	return prompt[:metadata.BaseBytes], verificationFeedback(retry.Outcome.Result, errors.New(retry.Outcome.Failure.Message)), nil
 }
 
 func hostDelivery(record workflow.InvocationRecord, role project.HostRole, mode string, declared model.HostCapabilities, payload string, size int) model.HostResult {
@@ -266,4 +320,8 @@ func hostDelivery(record workflow.InvocationRecord, role project.HostRole, mode 
 
 func hostPrecondition(subject, format string, args ...any) error {
 	return contracts.CodedError{Code: "P01", Subject: subject, Cause: fmt.Errorf(format, args...)}
+}
+
+func hostUnavailable(record workflow.InvocationRecord) error {
+	return hostPrecondition(record.Change, "invocation %q is %s. Inspect its status", record.ID, record.Status)
 }

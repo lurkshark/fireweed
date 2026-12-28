@@ -16,10 +16,14 @@ import (
 )
 
 type hostPayloadMetadata struct {
-	BaseBytes int
-	Protected string
-	RetryOf   string
-	PromptSum string
+	BaseBytes   int
+	Protected   string
+	RetryOf     string
+	PromptSum   string
+	PromptBytes int
+	ContextMode string
+	Model       string
+	Effort      string
 }
 
 func hostPayloadDir(repo gitstore.Repository) string {
@@ -46,6 +50,7 @@ func saveHostPayload(repo gitstore.Repository, metadata hostPayloadMetadata, pro
 		}
 	}()
 	metadata.PromptSum = hostDigest([]byte(prompt))
+	metadata.PromptBytes = len(prompt)
 	data, err := json.Marshal(metadata)
 	if err != nil {
 		return "", "", discard, err
@@ -60,29 +65,81 @@ func saveHostPayload(repo gitstore.Repository, metadata hostPayloadMetadata, pro
 	return filepath.Base(dir) + "." + hostDigest(data), payload, discard, nil
 }
 
-func readHostPayload(repo gitstore.Repository, record workflow.InvocationRecord) (hostPayloadMetadata, string, string, error) {
-	var metadata hostPayloadMetadata
-	damaged := hostPrecondition(record.Change, "invocation %q has a missing or damaged local payload. Restore the original payload or inspect the invocation", record.ID)
+func hostPayloadLocation(repo gitstore.Repository, record workflow.InvocationRecord) (string, string, error) {
 	name, checksum, ok := strings.Cut(record.PromptID, ".")
 	if !ok || filepath.Base(name) != name || !strings.HasPrefix(name, "request-") || !validHostDigest(checksum) {
-		return metadata, "", "", damaged
+		return "", "", damagedHostPayload(record)
 	}
-	dir := filepath.Join(hostPayloadDir(repo), name)
+	return filepath.Join(hostPayloadDir(repo), name), checksum, nil
+}
+
+func damagedHostPayload(record workflow.InvocationRecord) error {
+	return hostPrecondition(record.Change, "invocation %q has a missing or damaged local payload. Restore the original payload or inspect the invocation", record.ID)
+}
+
+func readHostMetadata(repo gitstore.Repository, record workflow.InvocationRecord) (hostPayloadMetadata, string, error) {
+	var metadata hostPayloadMetadata
+	dir, checksum, err := hostPayloadLocation(repo, record)
+	if err != nil {
+		return metadata, "", err
+	}
 	info, err := os.Lstat(dir)
 	if err != nil || !info.IsDir() || info.Mode().Perm()&0077 != 0 {
-		return metadata, "", "", damaged
+		return metadata, "", damagedHostPayload(record)
 	}
 	data, err := readPrivateHostFile(filepath.Join(dir, "metadata.json"))
 	if err != nil || hostDigest(data) != checksum || json.Unmarshal(data, &metadata) != nil {
-		return metadata, "", "", damaged
+		return metadata, "", damagedHostPayload(record)
 	}
-	path := filepath.Join(dir, "prompt")
+	return metadata, dir, nil
+}
+
+func readHostPayload(repo gitstore.Repository, record workflow.InvocationRecord, name string) (hostPayloadMetadata, string, string, error) {
+	metadata, dir, err := readHostMetadata(repo, record)
+	if err != nil {
+		return metadata, "", "", err
+	}
+	path := filepath.Join(dir, name)
 	prompt, err := readPrivateHostFile(path)
 	if err != nil || hostDigest(prompt) != metadata.PromptSum || !utf8.Valid(prompt) ||
 		metadata.BaseBytes <= 0 || metadata.BaseBytes > len(prompt) {
-		return metadata, "", "", damaged
+		return metadata, "", "", damagedHostPayload(record)
 	}
 	return metadata, string(prompt), path, nil
+}
+
+const (
+	deliveryPrompt = "prompt"
+	retryPrompt    = "retry-context"
+)
+
+func closeHostPayload(repo gitstore.Repository, record workflow.InvocationRecord) error {
+	dir, _, err := hostPayloadLocation(repo, record)
+	if err != nil {
+		return err
+	}
+	info, err := os.Lstat(dir)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.IsDir() || info.Mode().Perm()&0077 != 0 {
+		return damagedHostPayload(record)
+	}
+	prompt := filepath.Join(dir, deliveryPrompt)
+	if record.Outcome != nil && record.Outcome.Disposition == workflow.InvocationVerificationFailed {
+		// Keep the sequence context privately for a retry, at a different path
+		// from the one returned to the coordinator.
+		err = os.Rename(prompt, filepath.Join(dir, retryPrompt))
+	} else {
+		err = os.Remove(prompt)
+	}
+	if os.IsNotExist(err) {
+		return nil
+	}
+	return err
 }
 
 func validHostDigest(text string) bool {

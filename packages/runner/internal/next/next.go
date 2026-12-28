@@ -50,6 +50,20 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 			result.Queue.Pending, result.Queue.Available = pending, true
 		}
 	}()
+	if ctx.Err() != nil {
+		return result, context.Cause(ctx)
+	}
+	repo, err := gitstore.Inspect(request.Root)
+	if err != nil {
+		return result, err
+	}
+	unlock, err := lockHostWorktree(repo)
+	if err != nil {
+		state, refusal := queueHostHandoff(repo.Root)
+		result.State = state
+		return result, policy.WithSecondary(refusal, err)
+	}
+	defer unlock()
 	state, execution, empty, err := acquire(ctx, request)
 	result.State, result.Empty = state, empty
 	if err != nil || empty {
@@ -134,8 +148,7 @@ func WithBudget(ctx context.Context, request model.NextRequest, budget *policy.B
 				var recovered bool
 				recovered, stepErr = recoverHead(state)
 				if recovered {
-					warning := project.Diagnostic{Code: "P05", Warning: true, Path: state.Change.Path,
-						Message: fmt.Sprintf("soft reset %s worker commits to the phase base and retained the work", state.Phase)}
+					warning := workerResetWarning(state.Change.Path, state.Phase)
 					warnings = append(warnings, warning)
 					result.State.Diagnostics = append(result.State.Diagnostics, warning)
 					result.State.Head = state.PhaseBase
@@ -320,10 +333,13 @@ func readExecutionPolicy(config map[string]any) (executionPolicy, error) {
 }
 
 func acquire(ctx context.Context, request model.NextRequest) (workflow.State, executionPolicy, bool, error) {
-	var state workflow.State
 	var execution executionPolicy
 	if ctx.Err() != nil {
-		return state, execution, false, context.Cause(ctx)
+		return workflow.State{}, execution, false, context.Cause(ctx)
+	}
+	state, err := queueHostHandoff(request.Root)
+	if err != nil {
+		return state, execution, false, err
 	}
 	approved, held, err := workflow.Approved(request.Root)
 	if err != nil {
@@ -333,14 +349,6 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, ex
 		state, err = workflow.Current(approved.Snapshot.Root, approved.Path)
 		if state.Change.Path == "" {
 			state.Change.Path = approved.Path
-		}
-		record, found, lookupErr := workflow.Invocation(approved.Snapshot.Root, "")
-		if lookupErr != nil {
-			return state, execution, false, lookupErr
-		}
-		if found {
-			return state, execution, false, hostPrecondition(record.Change,
-				"invocation %q is %s. Inspect and resolve the hosted handoff before using Next", record.ID, record.Status)
 		}
 		if code, _, _ := contracts.ErrorCode(err); code == "P06" {
 			pending, pendingErr := workflow.PendingReplay(approved.Snapshot.Root, approved.Path)
@@ -407,6 +415,22 @@ func acquire(ctx context.Context, request model.NextRequest) (workflow.State, ex
 	return state, execution, false, err
 }
 
+func queueHostHandoff(root string) (workflow.State, error) {
+	record, found, err := workflow.Invocation(root, "")
+	if err != nil || !found {
+		return workflow.State{}, err
+	}
+	// Publication can release the claim and archive the change before
+	// settlement. Preserve the invocation identity even in that case.
+	state, err := workflow.Current(root, "")
+	if err != nil || state.ClaimOID != record.ClaimOID {
+		state = workflow.State{Run: record.Run, Phase: record.Phase,
+			Change: project.Change{Path: record.Change}, PhaseBase: record.PhaseBase}
+	}
+	return state, hostPrecondition(record.Change,
+		"invocation %q is %s. Inspect and resolve the hosted handoff before using Next", record.ID, record.Status)
+}
+
 func resumeReplay(ctx context.Context, root, change string, pending workflow.Challenge) (workflow.State, error) {
 	state, err := workflow.ResumeReplay(ctx, root, change)
 	if err != nil {
@@ -457,4 +481,9 @@ func recoverHead(state workflow.State) (bool, error) {
 	}
 	_, err = workspace.Git(ctx, root, "reset", "--soft", state.PhaseBase)
 	return err == nil, err
+}
+
+func workerResetWarning(change, phase string) project.Diagnostic {
+	return project.Diagnostic{Code: "P05", Warning: true, Path: change,
+		Message: fmt.Sprintf("soft reset %s worker commits to the phase base and retained the work", phase)}
 }

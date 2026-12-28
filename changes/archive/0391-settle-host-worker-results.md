@@ -2,7 +2,7 @@
 bases:
     RUN-033: "44790561"
 module: runner
-phase: impl
+phase: applied
 run: 20261228T093905-45ea6253d2467db0b3cf86c4
 ---
 
@@ -111,6 +111,7 @@ Block on an implementation challenge and preserve its worker alias.
 
 - evals 2026-12-28T10:06:38.508485578Z agent=codex fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=381 failing=25 passing=356
 - audit 2026-12-28T10:06:59.270778632Z agent=codex fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- impl 2026-12-28T10:41:19.385352769Z agent=codex fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=930 failing=0 passing=930
 
 ## Audit
 

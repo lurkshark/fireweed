@@ -161,10 +161,11 @@ invocation. On a clean usage stop it MUST retain already-applied results and
 propagate the stop classification.
 
 ### RUN-033
-When the calling worktree already holds a queued step, Next MUST resume that
-owned State using its approved snapshot without a fresh Start, retaining its
-run, phase, assigned IDs and work. Existing approval and unapproved-work bounds
-MUST remain enforced for starting another change.
+When the calling worktree already holds a queued step without a pending or
+interrupted host invocation, Next MUST resume that owned State using its
+approved snapshot without a fresh Start, retaining its run, phase, assigned
+IDs and work. Existing approval and unapproved-work bounds MUST remain
+enforced for starting another change.
 
 ### RUN-034
 IsUsageStop MUST recognize clean usage-stop errors through wrapping and return
@@ -488,6 +489,41 @@ RequestHost MUST recover the same live request and original bytes after
 restart without launching a worker. It MUST refuse changed protected
 inputs or damaged payloads without refreshing the deadline. It MUST refuse to
 redeliver a cancelled or settled payload without disturbing worker edits.
+
+### RUN-104
+CompleteHost MUST require a fresh reported session matching the reserved
+role and required settings. It MUST submit success through FinishInvocation
+and report claim state, action, diagnostics and measured budgets.
+Host-reported success MUST NOT override a failed check or an owner stop.
+
+### RUN-105
+After failed verification the next worker request MUST have a fresh ID
+and the original sequence context plus latest failure detail. Evals MUST
+share its allowance across audit returns and restarts. Exhaustion MUST save
+and block through workflow with the retained attempt reference before
+further dispatch.
+
+### RUN-106
+When a submission matching a pending evals or impl invocation finds worker
+commits on top of its phase base, CompleteHost MUST soft-reset to that base
+before verification or return, retaining working-tree and index work, and
+return the RUN-028 P05 warning. It MUST reject a HEAD that does not descend
+from the phase base without moving it.
+
+### RUN-107
+While a host invocation is pending or its completion was interrupted, Next
+and Run MUST refuse that claim with P01 identifying the invocation, without
+launching an agent. After a delivered request ends unsettled, including by
+timeout, cancellation, release or abandonment, RequestHost MUST require a
+host report that the old session has stopped before another dispatch to that
+checkout. A settled or invalidated request MUST cease exposing the prompt.
+
+### RUN-108
+Failure, cancellation, timeout and usage stop MUST remain distinguishable
+with the claim and edits recoverable and no implicit relaunch. HostStatus
+MUST distinguish waiting for a host from an interrupted settlement.
+CancelHost MUST invalidate outstanding delivery without clearing spent
+attempts or reporting remote process termination as verified.
 
 ## Decisions
 
