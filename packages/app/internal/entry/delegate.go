@@ -92,12 +92,7 @@ func delegate(args []string, jsonOptions int, input io.Reader) response {
 		request.Root, request.Change = root, target
 		delivery, err := runner.RequestHost(background(), request)
 		if err != nil {
-			detail := "Check the held phase, approved inputs and host capabilities."
-			code, subject, _ := contracts.ErrorCode(err)
-			if code == "P01" && strings.HasPrefix(subject, "agent.host.") {
-				detail = err.Error() // Runner capability and delivery-mode diagnostics.
-			}
-			return delegateOperationFailure(err, detail)
+			return delegateOperationFailure(err, "Could not prepare the hosted delivery.")
 		}
 		record, err := delegateInvocation(root, delivery.Envelope.InvocationID)
 		if err != nil {
@@ -204,13 +199,16 @@ func delegateInputFailure(detail string) response {
 }
 
 func delegateOperationFailure(err error, detail string) response {
-	code := cause(err, "P01")
+	return delegateDiagnosticFailure(delegateErrorDiagnostic(err), detail)
+}
+
+func delegateDiagnosticFailure(d project.Diagnostic, detail string) response {
 	exit := 1
-	switch code {
+	switch d.Code {
 	case "U01", "U02", "C01", "C02":
 		exit = 2
 	}
-	return delegateFailure(exit, code, detail)
+	return failure(exit, d.Code, d.Path, delegateDiagnosticMessage(d.Message, detail, delegateRecovery))
 }
 
 func delegateStateFailure(root string, err error) response {
@@ -246,12 +244,14 @@ type delegateResult struct {
 	AttemptsRemaining int                       `json:"attempts_remaining"`
 	NextAction        runner.OutcomeAction      `json:"next_action"`
 	NextCommand       string                    `json:"next_command,omitempty"`
+	NextDetail        string                    `json:"next_detail,omitempty"`
 	NeedsStopReport   bool                      `json:"needs_stop_report"`
 	Reported          *delegateReport           `json:"reported,omitempty"`
 	Outcome           *runner.PhaseOutcome      `json:"outcome,omitempty"`
 	Envelope          *runner.HostEnvelope      `json:"envelope,omitempty"`
 	PayloadPath       string                    `json:"payload_path,omitempty"`
 	Reason            string                    `json:"reason,omitempty"`
+	Cause             *project.Diagnostic       `json:"cause,omitempty"`
 }
 
 func delegateResultFor(record workflow.InvocationRecord, settlement runner.HostSettlement) delegateResult {
@@ -288,23 +288,27 @@ func delegateRecordState(record workflow.InvocationRecord) workflow.State {
 }
 
 func delegateSettled(root, op string, settlement runner.HostSettlement, effort string, err error) response {
-	rejected := func(err error, detail string) response {
-		result := delegateOperationFailure(err, detail)
+	rejected := func(d project.Diagnostic, detail string) response {
+		result := delegateDiagnosticFailure(d, detail)
 		result.diagnostics = append(result.diagnostics, delegateWarnings(settlement.Diagnostics)...)
 		return result
 	}
 	if settlement.InvocationID == "" {
+		d := delegateErrorDiagnostic(err)
 		if cause(err, "") == "P09" {
-			return delegateFailure(2, "P09", "Provide only one Audit Markdown section in the audit field.")
+			return failure(2, d.Code, d.Path, delegateDiagnosticMessage(d.Message, "Provide only one Audit Markdown section in the audit field.", delegateRecovery))
 		}
-		return rejected(err, "Check that the selected operation is available and that the supplied report matches its delivery.")
+		return rejected(d, "Could not settle the delivery.")
 	}
 	record, lookupErr := delegateInvocation(root, settlement.InvocationID)
 	if lookupErr != nil {
-		return rejected(lookupErr, "Could not inspect the delivery after the operation.")
+		return rejected(delegateErrorDiagnostic(lookupErr), "Could not inspect the delivery after the operation.")
 	}
 	data := delegateResultFor(record, settlement)
 	state := delegateRecordState(record)
+	if op == "cancel" && err == nil {
+		state = delegateCancelState(root, record, &data)
+	}
 	data.setNextCommand(state)
 	if data.Reported != nil {
 		data.Reported.Effort = effort
@@ -312,7 +316,7 @@ func delegateSettled(root, op string, settlement runner.HostSettlement, effort s
 	status := 0
 	switch {
 	case settlement.Status == workflow.InvocationInterrupted || settlement.Status == workflow.InvocationCompleting:
-		return rejected(err, "Completion was interrupted or is still running.")
+		return rejected(delegateErrorDiagnostic(err), "Completion was interrupted or is still running.")
 	case op != "cancel" && settlement.Outcome != nil:
 		switch settlement.Outcome.Kind {
 		case runner.OutcomeUsageLimit, runner.OutcomeTimeout:
@@ -322,11 +326,11 @@ func delegateSettled(root, op string, settlement runner.HostSettlement, effort s
 			}
 		case runner.OutcomeSuccess, runner.OutcomeAuditFindings:
 		default:
-			return rejected(err, delegateOutcomeMessage(settlement.Outcome))
+			return rejected(delegateSettlementDiagnostic(err, record, settlement.Outcome), delegateOutcomeMessage(settlement.Outcome))
 		}
 	}
 	if err != nil && status == 0 {
-		return rejected(err, delegateOutcomeMessage(settlement.Outcome))
+		return rejected(delegateSettlementDiagnostic(err, record, settlement.Outcome), delegateOutcomeMessage(settlement.Outcome))
 	}
 	return data.response(status, settlement.Diagnostics)
 }
@@ -346,6 +350,9 @@ func delegateOutcomeMessage(outcome *runner.PhaseOutcome) string {
 		return "Could not settle the delivery."
 	}
 	message := fmt.Sprintf("The %s attempt returned %s.", outcome.Phase, strings.ReplaceAll(string(outcome.Kind), "_", " "))
+	if outcome.ExitCode != nil && outcome.Kind == runner.OutcomeExitFailure {
+		message = fmt.Sprintf("The %s command exited with status %d.", outcome.Phase, *outcome.ExitCode)
+	}
 	if outcome.LogPath != "" {
 		message += fmt.Sprintf(" Inspect the retained log %q.", outcome.LogPath)
 	}
@@ -497,6 +504,10 @@ func inspectDelegate(root string, record workflow.InvocationRecord, current work
 		return delegateOperationFailure(err, "Could not inspect the retained delivery.")
 	}
 	data := delegateResultFor(record, settlement)
+	if settlement.Outcome != nil && settlement.Outcome.Kind == runner.OutcomeVerificationFailure {
+		d := delegateSettlementDiagnostic(nil, record, settlement.Outcome)
+		data.Cause = &d
+	}
 	state := delegateRecordState(record)
 	if current.Run != "" {
 		state = current
@@ -511,6 +522,26 @@ func inspectDelegate(root string, record workflow.InvocationRecord, current work
 	}
 	data.setNextCommand(state)
 	return data.response(0, settlement.Diagnostics)
+}
+
+func delegateCancelState(root string, record workflow.InvocationRecord, data *delegateResult) workflow.State {
+	state := delegateRecordState(record)
+	current, err := workflow.Current(root, record.Change)
+	if err != nil || current.Run != record.Run {
+		return state
+	}
+	if current.Phase != record.Phase {
+		data.AttemptsRemaining = delegateAllowance(current)
+		_, inPhase, err := delegateRecordedIDs(root, current.Run, current.Change.Path, current.Phase)
+		if err == nil && inPhase != "" {
+			if phaseRecord, err := delegateInvocation(root, inPhase); err == nil {
+				data.AttemptsRemaining = phaseRecord.AttemptsRemaining
+			}
+		}
+		data.NextAction = ""
+	}
+	data.changeSummary, data.ClaimOID = summarize(current), current.ClaimOID
+	return current
 }
 
 func (d *delegateResult) setNextCommand(state workflow.State) {
@@ -537,10 +568,9 @@ func (d *delegateResult) setNextCommand(state workflow.State) {
 		if d.NextAction == "" {
 			d.NextAction = runner.OutcomeAction(next)
 		}
-		if d.AttemptsRemaining > 0 || d.NextAction == runner.ActionAdvance || d.NextAction == runner.ActionReturnToEvals {
-			d.NextCommand = "fireweed delegate " + next + " " + change
-		} else {
-			d.NextCommand = "fireweed delegate status " + change
+		d.NextCommand = "fireweed delegate " + next + " " + change
+		if d.AttemptsRemaining == 0 && d.NextAction != runner.ActionAdvance && d.NextAction != runner.ActionReturnToEvals {
+			d.NextDetail = "The phase has no attempts left. This command saves and blocks the change and starts no work."
 		}
 	}
 }
@@ -585,13 +615,19 @@ func (d delegateResult) response(status int, diagnostics []project.Diagnostic) r
 	if d.Reason != "" {
 		fmt.Fprintln(&plain, d.Reason)
 	}
+	if d.Cause != nil {
+		writeDiagnostic(&plain, *d.Cause)
+	}
 	if d.NeedsStopReport {
-		fmt.Fprintf(&plain, "Confirm the old host session has terminated and provide stopped_invocation_id=%s before requesting replacement work.\n", d.InvocationID)
+		fmt.Fprintf(&plain, "Confirm the old host session has terminated and provide stopped_invocation_id=%s in the next request.\n", d.InvocationID)
 	}
 	fmt.Fprintf(&plain, "Next action %s", strings.ReplaceAll(string(d.NextAction), "_", " "))
 	if d.NextCommand != "" {
 		fmt.Fprintf(&plain, " (%s)", d.NextCommand)
 	}
 	fmt.Fprintln(&plain)
+	if d.NextDetail != "" {
+		fmt.Fprintln(&plain, d.NextDetail)
+	}
 	return response{status: status, plain: plain.String(), data: d, diagnostics: delegateWarnings(diagnostics)}
 }

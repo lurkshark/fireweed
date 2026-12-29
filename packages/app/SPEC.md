@@ -839,6 +839,23 @@ JSON data and safe diagnostics directing the caller to delegate status. Exit
 codes MUST be 0 for success, 1 for failed checks or dispatch, 2 for invalid
 input or configuration and 3 for a clean time or usage stop.
 
+### APP-198
+When a delegate operation fails, its diagnostic MUST give the reported cause
+and identify the affected path, spec ID or setting when there is one. It MUST
+include any remedy the operation supplies. It MUST exclude prompt content,
+verdict text, and captured agent or hook output.
+
+### APP-199
+When the latest settled attempt failed verification, delegate status MUST
+report its cause in the data and plain output until another invocation is
+reserved. The content limits for delegate failure diagnostics MUST apply.
+
+### APP-200
+When a held phase has no attempts left and no unsettled invocation, delegate
+status and cancel MUST name the delegate request or audit command that saves
+and blocks the change. They MUST say that it starts no work and keep any
+required stop report.
+
 ## Decisions
 
 [0074-doctor-setup-commands] Doctor CLI leaves request Timeout unset, using the backend's existing defaults;
