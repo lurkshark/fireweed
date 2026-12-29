@@ -1,6 +1,6 @@
 ---
 module: app
-phase: audit
+phase: impl
 run: 20261229T005725-dd0f34b93607dc071eadae9e
 ---
 
@@ -77,4 +77,8 @@ the named command and confirm that it blocks without dispatching.
 ## Provenance
 
 - evals 2026-12-29T01:09:46.653050629Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=570 failing=14 passing=556
+- audit 2026-12-29T01:10:05.243967309Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked APP-198, APP-199, APP-200
