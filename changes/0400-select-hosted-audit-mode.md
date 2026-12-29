@@ -3,6 +3,8 @@ bases:
     PRJ-103: ddec23ac
     PRJ-104: abe24d94
 module: project
+phase: audit
+run: 20261229T012350-c3f93cfb211026ea09389a16
 ---
 
 ## Motivation
@@ -22,7 +24,7 @@ and AuditDisabled.
 
 ## Added
 
-### new:check-audit-mode
+### PRJ-106
 Check MUST report a non-warning C01 for an invalid agent.host.audit.mode
 in fireweed.yaml, naming the setting without its value. It MUST accept
 omission and both valid modes under PRJ-104 without requiring delegation
@@ -67,3 +69,18 @@ focused on the mode. Leave general role and alias resolution to
 ResolveHostPolicy. Reject mode on the worker and distinguish a null audit
 role from omission. Retain PRJ-105 coverage for disabled audit and missing
 or shared auditor aliases.
+
+Eval verification passed with fail-first evidence for PRJ-103, PRJ-104
+and PRJ-106. The current resolver rejected both explicit modes and named the
+audit mapping for malformed values. Check returned no mode diagnostic for
+the invalid fixtures. The PRJ-105 cases passed.
+
+The retained interface declares `AuditTrusted`. The resolver behavior
+belongs under `packages/project/internal/fixture/host_policy.go`, and the
+static check can be wired through `packages/project/internal/queue/validate.go`
+or `packages/project/internal/fixture/load.go`. The existing entry points
+compile and produce baseline results without a disposable stub.
+## Provenance
+
+- evals 2026-12-29T01:27:40.835027084Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=463 failing=14 passing=449
+

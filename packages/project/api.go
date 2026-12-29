@@ -36,6 +36,7 @@ const (
 	AuditDisabled = model.AuditDisabled
 	AuditCommand  = model.AuditCommand
 	AuditToolFree = model.AuditToolFree
+	AuditTrusted  = model.AuditTrusted
 
 	DecisionScoped   = model.DecisionScoped
 	DecisionUnscoped = model.DecisionUnscoped
