@@ -1,5 +1,7 @@
 ---
 module: app
+phase: audit
+run: 20261229T005725-dd0f34b93607dc071eadae9e
 ---
 
 ## Motivation
@@ -17,18 +19,18 @@ to failure diagnostics and to delegate status data and plain output.
 
 ## Added
 
-### new:delegate-failure-cause
+### APP-198
 When a delegate operation fails, its diagnostic MUST give the reported cause
 and identify the affected path, spec ID or setting when there is one. It MUST
 include any remedy the operation supplies. It MUST exclude prompt content,
 verdict text, and captured agent or hook output.
 
-### new:delegate-status-cause
+### APP-199
 When the latest settled attempt failed verification, delegate status MUST
 report its cause in the data and plain output until another invocation is
 reserved. The content limits for delegate failure diagnostics MUST apply.
 
-### new:delegate-spent-allowance
+### APP-200
 When a held phase has no attempts left and no unsettled invocation, delegate
 status and cancel MUST name the delegate request or audit command that saves
 and blocks the change. They MUST say that it starts no work and keep any
@@ -72,3 +74,7 @@ Failed operations keep null JSON data and point to delegate status under
 APP-197. Cover JSON and plain output for a zone refusal, an unsupported
 setting, a failed check and a malformed verdict. For a spent allowance, run
 the named command and confirm that it blocks without dispatching.
+## Provenance
+
+- evals 2026-12-29T01:09:46.653050629Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=570 failing=14 passing=556
+
