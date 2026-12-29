@@ -35,6 +35,9 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	if err != nil {
 		return result, err
 	}
+	if _, err := resumePublishedHostBlock(repo, history); err != nil {
+		return result, err
+	}
 	var record workflow.InvocationRecord
 	if request.InvocationID != "" {
 		record, err = lookupHost(repo.Root, request.InvocationID)
@@ -42,8 +45,15 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 			return result, err
 		}
 		if record.Status != workflow.InvocationPending {
-			err := closeKnownHostDelivery(repo, record, history, history.find(record.ID))
-			return result, policy.WithSecondary(hostUnavailable(record), err)
+			closeErr := closeKnownHostDelivery(repo, record, history, history.find(record.ID))
+			if exhaustedVerification(record) {
+				if state, err := delegatedState(repo.Root, request.Change); err == nil {
+					if _, err := resumeHostExhaustion(repo, state, history, record); err != nil {
+						return result, policy.WithSecondary(err, closeErr)
+					}
+				}
+			}
+			return result, policy.WithSecondary(hostUnavailable(record), closeErr)
 		}
 	}
 	if err := history.reconcile(repo, request.StoppedInvocationID); err != nil {
@@ -64,6 +74,16 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 	}
 	if err := requireApproval(ctx, state.Snapshot, state.Change.Path); err != nil {
 		return result, err
+	}
+	var retry workflow.InvocationRecord
+	if record.ID == "" {
+		retry, err = hostRetry(repo, state, history)
+		if err != nil {
+			return result, err
+		}
+		if _, err := resumeHostExhaustion(repo, state, history, retry); err != nil {
+			return result, err
+		}
 	}
 	role, err := hostedRolePolicy(state, request.Capabilities)
 	if err != nil {
@@ -87,9 +107,8 @@ func RequestHost(ctx context.Context, request model.HostRequest) (model.HostResu
 		return delivery, nil
 	}
 
-	retry, err := hostRetry(repo, state, history, request.RetryOf)
-	if err != nil {
-		return result, err
+	if request.RetryOf != "" && request.RetryOf != retry.ID {
+		return result, hostPrecondition(state.Change.Path, "retry requires the latest settled verification failure for this held phase")
 	}
 	metadata := hostPayloadMetadata{
 		RetryOf: retry.ID, ContextMode: promptPolicy.Mode, Model: role.Model, Effort: role.Effort,
@@ -318,7 +337,7 @@ func sameHostSequence(state workflow.State, record workflow.InvocationRecord) bo
 		record.Phase == state.Phase && record.Role == delegatedRole(state.Phase) && record.PhaseBase == state.PhaseBase
 }
 
-func hostRetry(repo gitstore.Repository, state workflow.State, history hostHistory, retryOf string) (workflow.InvocationRecord, error) {
+func hostRetry(repo gitstore.Repository, state workflow.State, history hostHistory) (workflow.InvocationRecord, error) {
 	for i := len(history) - 1; i >= 0; i-- {
 		delivery := history[i]
 		if delivery.PhaseBase != state.PhaseBase {
@@ -332,13 +351,7 @@ func hostRetry(repo gitstore.Repository, state workflow.State, history hostHisto
 			record.Outcome == nil || record.Outcome.Disposition != workflow.InvocationVerificationFailed || record.Outcome.Failure == nil {
 			continue
 		}
-		if retryOf == "" || retryOf == record.ID {
-			return record, nil
-		}
-		break
-	}
-	if retryOf != "" {
-		return workflow.InvocationRecord{}, hostPrecondition(state.Change.Path, "retry requires the latest settled verification failure for this held phase")
+		return record, nil
 	}
 	return workflow.InvocationRecord{}, nil
 }

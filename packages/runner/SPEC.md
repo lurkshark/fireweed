@@ -557,6 +557,18 @@ and independent audit and impl allowances after restart. A return to evals MUST
 deliver prior findings to a fresh worker. An untestable clause or excess
 round MUST preserve Questions and stop at the ordinary review block.
 
+### RUN-114
+When a verification failure leaves the phase with no attempts, CompleteHost
+and RunCommandAudit MUST save and block the change through workflow before
+returning. The result MUST report the blocked action, the retained attempt
+reference and the original failure. If the block was interrupted, the next
+RequestHost or RunCommandAudit MUST finish it without dispatching.
+
+### RUN-115
+After that block, HostStatus and exact redelivery to CompleteHost MUST report
+the blocked action, the same attempt reference and the original failure. They
+MUST NOT save another attempt, block again or repeat verification.
+
 ## Decisions
 
 [0075-bounded-agent-invocation] An unset configured timeout defaults to 90 minutes. limit_patterns are
@@ -568,3 +580,5 @@ by stderr with terminal newline separators trimmed.
 - review-frozen-eval-challenges: [challenge-review-response] The reviewer writes a single JSON object to
 stdout with string fields `attempt_oid`, `id`, `disposition` and
 `rationale`. Its stderr is available for diagnostics.
+
+- block-final-host-failure: @spec(RUN-114) Only a failed verification blocks at settlement. After a host failure or cancellation the old session might still be running, so blocking waits for the next request and any stop report it requires.

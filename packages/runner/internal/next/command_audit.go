@@ -28,15 +28,37 @@ func RunCommandAudit(ctx context.Context, request model.CommandAuditRequest) (mo
 	}
 	defer unlock()
 
+	history, err := readHostHistory(repo)
+	if err != nil {
+		return empty, err
+	}
+	if result, err := resumePublishedHostBlock(repo, history); err != nil {
+		return result, err
+	}
 	state, err := delegatedState(repo.Root, request.Change)
 	if err != nil {
 		return empty, err
 	}
-	if state.Phase != "audit" {
-		return empty, hostPrecondition(state.Change.Path, "command audit requires a held audit phase")
-	}
 	if err := requireApproval(ctx, state.Snapshot, state.Change.Path); err != nil {
 		return empty, err
+	}
+	if err := history.reconcile(repo, ""); err != nil {
+		return empty, err
+	}
+	if active, found, err := workflow.Invocation(repo.Root, ""); err != nil {
+		return empty, err
+	} else if found {
+		return empty, hostUnavailable(active)
+	}
+	retry, err := hostRetry(repo, state, history)
+	if err != nil {
+		return empty, err
+	}
+	if result, err := resumeHostExhaustion(repo, state, history, retry); err != nil {
+		return result, err
+	}
+	if state.Phase != "audit" {
+		return empty, hostPrecondition(state.Change.Path, "command audit requires a held audit phase")
 	}
 	config := state.Snapshot.Config
 	host, err := project.ResolveHostPolicy(config)
@@ -55,22 +77,6 @@ func RunCommandAudit(ctx context.Context, request model.CommandAuditRequest) (mo
 		return empty, err
 	}
 	timeout, err := policy.Timeout(config, request.Timeout)
-	if err != nil {
-		return empty, err
-	}
-	history, err := readHostHistory(repo)
-	if err != nil {
-		return empty, err
-	}
-	if err := history.reconcile(repo, ""); err != nil {
-		return empty, err
-	}
-	if active, found, err := workflow.Invocation(repo.Root, ""); err != nil {
-		return empty, err
-	} else if found {
-		return empty, hostUnavailable(active)
-	}
-	retry, err := hostRetry(repo, state, history, "")
 	if err != nil {
 		return empty, err
 	}
@@ -149,8 +155,9 @@ func RunCommandAudit(ctx context.Context, request model.CommandAuditRequest) (mo
 		// The child has exited. Cancellation must still record its outcome.
 		finishCtx = context.WithoutCancel(ctx)
 	}
-	_, finishErr := workflow.FinishInvocation(finishCtx, finish)
-	return recordHostSettlement(repo, record.ID, metadata, history, policy.WithSecondary(policy.WithSecondary(primary, finishErr), journalErr))
+	checked, finishErr := workflow.FinishInvocation(finishCtx, finish)
+	failed := checked.Disposition == workflow.InvocationVerificationFailed
+	return recordHostSettlement(repo, record.ID, metadata, history, failed, policy.WithSecondary(policy.WithSecondary(primary, finishErr), journalErr))
 }
 
 type commandAuditOutcome struct {

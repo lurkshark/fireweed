@@ -7,8 +7,10 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
 	"github.com/lurkshark/fireweed/packages/gitstore"
@@ -83,16 +85,29 @@ func CompleteHost(ctx context.Context, request model.CompleteHostRequest) (model
 	}
 	// Keep permitted failed edits for the next audit, including incomplete
 	// findings. A rejected replacement is checked without writing to disk.
-	if held.Run != "" && record.Role == "audit" && checked.Disposition == workflow.InvocationVerificationFailed {
-		code, _, _ := contracts.ErrorCode(finishErr)
-		body, _ := contracts.Section(checked.State.Change.Document.Body, "Audit")
-		_, parseErr := contracts.ParseAudit(body)
-		var missing *contracts.MissingAuditExplanationError
-		if code == "P09" && (parseErr == nil || errors.As(parseErr, &missing)) {
-			finishErr = policy.WithSecondary(finishErr, retainFailedAudit(held, checked.State.Change.Document.Body))
-		}
+	failed := held.Run != "" && checked.Disposition == workflow.InvocationVerificationFailed
+	if failed && record.Role == "audit" && record.AttemptsRemaining > 0 {
+		finishErr = policy.WithSecondary(finishErr, retainVerificationAudit(held, checked))
 	}
-	return recordHostSettlement(repo, record.ID, metadata, history, finishErr)
+	return recordHostSettlement(repo, record.ID, metadata, history, failed, finishErr)
+}
+
+func retainVerificationAudit(held workflow.State, checked workflow.FinishInvocationResult) error {
+	if checked.Failure == nil || checked.Failure.Code != "P09" {
+		return nil
+	}
+	submitted := checked.State.Change.Document.Body
+	body, _ := contracts.Section(submitted, "Audit")
+	current, _ := contracts.Section(held.Change.Document.Body, "Audit")
+	if body == current {
+		return nil
+	}
+	_, err := contracts.ParseAudit(body)
+	var missing *contracts.MissingAuditExplanationError
+	if err == nil || errors.As(err, &missing) {
+		return retainFailedAudit(held, submitted)
+	}
+	return nil
 }
 
 func hostFinishRequest(root string, record workflow.InvocationRecord, bin string, report workflow.InvocationHostReport) workflow.FinishInvocationRequest {
@@ -102,14 +117,21 @@ func hostFinishRequest(root string, record workflow.InvocationRecord, bin string
 	}
 }
 
-func recordHostSettlement(repo gitstore.Repository, id string, metadata hostPayloadMetadata, history hostHistory, finishErr error) (model.HostSettlement, error) {
+func recordHostSettlement(repo gitstore.Repository, id string, metadata hostPayloadMetadata, history hostHistory, finishBlock bool, finishErr error) (model.HostSettlement, error) {
 	record, err := lookupHost(repo.Root, id)
 	if err != nil {
 		return model.HostSettlement{}, policy.WithSecondary(finishErr, err)
 	}
 	delivery := history.find(record.ID)
-	err = closeKnownHostDelivery(repo, record, history, delivery)
-	return hostSettlement(repo, record, metadata, delivery), policy.WithSecondary(finishErr, err)
+	closeErr := closeKnownHostDelivery(repo, record, history, delivery)
+	if finishBlock && exhaustedVerification(record) {
+		_, err = settleHostExhaustion(repo, record, history)
+	}
+	result := hostSettlement(repo, record, metadata, delivery)
+	if exhaustedVerification(record) && result.NextAction == model.ActionBlocked && finishErr != nil {
+		finishErr = fmt.Errorf("%w (saved attempt %s)", finishErr, result.Outcome.SavedRef)
+	}
+	return result, policy.WithSecondary(policy.WithSecondary(finishErr, err), closeErr)
 }
 
 func HostStatus(ctx context.Context, request model.HostInvocationRequest) (model.HostSettlement, error) {
@@ -356,6 +378,8 @@ func hostSettlement(repo gitstore.Repository, record workflow.InvocationRecord, 
 		outcome.Kind = model.OutcomeVerificationFailure
 		if record.AttemptsRemaining > 0 {
 			outcome.Action = model.ActionRetry
+		} else if ref := publishedHostExhaustion(repo, record, delivery); ref != "" {
+			outcome.Action, outcome.SavedRef, outcome.ClaimOID = model.ActionBlocked, ref, ""
 		}
 	case workflow.InvocationHostFailed:
 		outcome.Kind = hostFailureKind(record.Host)
@@ -372,7 +396,7 @@ func hostSettlement(repo gitstore.Repository, record workflow.InvocationRecord, 
 			result.Diagnostics = append(result.Diagnostics, diagnostic)
 		}
 	}
-	if checked.Failure != nil && checked.Failure.Code != "" && !slices.Contains(result.Diagnostics, *checked.Failure) {
+	if checked.Failure != nil && (checked.Failure.Code != "" || outcome.Action == model.ActionBlocked) && !slices.Contains(result.Diagnostics, *checked.Failure) {
 		result.Diagnostics = append(result.Diagnostics, *checked.Failure)
 	}
 	result.Outcome, result.NextAction = &outcome, outcome.Action
@@ -406,16 +430,249 @@ func hostedBlockRef(root string, record workflow.InvocationRecord, outcome workf
 	return ""
 }
 
-func blockHostExhaustion(state workflow.State, failure *project.Diagnostic) error {
-	cause := fmt.Errorf("%s hosted attempt allowance exhausted", state.Phase)
-	var primary error = cause
+// The workflow settlement is durable before Block runs. Keep the attempt
+// identity in the delivery journal and recognize a publication that beat it.
+type hostExhaustion struct {
+	PriorRefs []string
+	IndexID   string
+	SavedRef  string
+}
+
+func exhaustedVerification(record workflow.InvocationRecord) bool {
+	return record.Status == workflow.InvocationConsumed && record.AttemptsRemaining == 0 &&
+		record.Outcome != nil && record.Outcome.Disposition == workflow.InvocationVerificationFailed
+}
+
+func hostBlockReason(record workflow.InvocationRecord) string {
+	return fmt.Sprintf("%s (invocation %s)", hostExhaustionError(record.Phase, record.Outcome.Failure), record.ID)
+}
+
+func publishedHostExhaustion(repo gitstore.Repository, record workflow.InvocationRecord, delivery *hostDeliveryState) string {
+	if delivery == nil || delivery.Exhaustion == nil {
+		return ""
+	}
+	block := delivery.Exhaustion
+	if block.SavedRef != "" {
+		return block.SavedRef
+	}
+	return findHostBlock(repo, record, block)
+}
+
+func findHostBlock(repo gitstore.Repository, record workflow.InvocationRecord, block *hostExhaustion) string {
+	if repo.Head == record.PhaseBase {
+		return ""
+	}
+	data, err := gitstore.ReadAt(repo.Root, repo.Head, record.Change)
+	if err != nil {
+		return ""
+	}
+	doc, err := contracts.ParseDocument(string(data))
+	if err != nil || doc.Frontmatter["blocked"] != hostBlockReason(record) {
+		return ""
+	}
+	ctx := context.Background()
+	for _, ref := range attemptRefs(ctx, record.Outcome.State) {
+		if slices.Contains(block.PriorRefs, ref) {
+			continue
+		}
+		parent, err := workspace.Git(ctx, repo.Root, "rev-parse", "--verify", ref+"^")
+		if err == nil && strings.TrimSpace(parent) == record.PhaseBase {
+			return ref
+		}
+	}
+	return ""
+}
+
+func settleHostExhaustion(repo gitstore.Repository, record workflow.InvocationRecord, history hostHistory) (string, error) {
+	delivery := history.find(record.ID)
+	state, err := workflow.Current(repo.Root, record.Change)
+	if err != nil {
+		return "", err
+	}
+	if !matchesHostInvocation(state, record) || state.Head != state.PhaseBase {
+		return "", hostPrecondition(record.Change, "invocation %q no longer matches the held phase", record.ID)
+	}
+	if delivery == nil {
+		return "", hostPrecondition(record.Change, "invocation %q has no local delivery record", record.ID)
+	}
+	if delivery.Command == nil && record.Role == "audit" {
+		if err := retainVerificationAudit(state, *record.Outcome); err != nil {
+			return "", err
+		}
+	}
+	indexID, err := hostBlockIndexID(repo.Root)
+	if err != nil {
+		return "", err
+	}
+	delivery.Exhaustion = &hostExhaustion{PriorRefs: attemptRefs(context.Background(), state), IndexID: indexID}
+	if err := history.save(repo); err != nil {
+		return "", err
+	}
+	block, err := workflow.Block(workflow.BlockRequest{Root: repo.Root, Change: record.Change, Reason: hostBlockReason(record)})
+	if err != nil {
+		return block.AttemptRef, err
+	}
+	delivery.Exhaustion.SavedRef = block.AttemptRef
+	return block.AttemptRef, history.save(repo)
+}
+
+func resumeHostExhaustion(repo gitstore.Repository, state workflow.State, history hostHistory, record workflow.InvocationRecord) (model.HostSettlement, error) {
+	if !exhaustedVerification(record) || !matchesHostInvocation(state, record) {
+		return model.HostSettlement{}, nil
+	}
+	ref, err := settleHostExhaustion(repo, record, history)
+	primary := hostExhaustionError(record.Phase, record.Outcome.Failure)
+	if ref != "" {
+		primary = fmt.Errorf("%w (saved attempt %s)", primary, ref)
+	}
+	return hostSettlement(repo, record, hostPayloadMetadata{}, history.find(record.ID)), policy.WithSecondary(primary, err)
+}
+
+// Block publishes the attempt, block commit and claim release together, then
+// restores the checkout. A lost reply after publication can leave that last
+// operation pending even though there is no longer a held claim.
+func resumePublishedHostBlock(repo gitstore.Repository, history hostHistory) (model.HostSettlement, error) {
+	for i := len(history) - 1; i >= 0; i-- {
+		delivery := &history[i]
+		block := delivery.Exhaustion
+		if block == nil || block.SavedRef != "" || delivery.PhaseBase == repo.Head {
+			continue
+		}
+		record, err := lookupHost(repo.Root, delivery.ID)
+		if err != nil {
+			return model.HostSettlement{}, err
+		}
+		if !exhaustedVerification(record) {
+			continue
+		}
+		ref := findHostBlock(repo, record, block)
+		if ref == "" {
+			continue
+		}
+		err = restoreHostBlock(repo, record, ref, block.IndexID)
+		if err == nil {
+			block.SavedRef = ref
+			err = history.save(repo)
+		}
+		primary := fmt.Errorf("%w (saved attempt %s)", hostExhaustionError(record.Phase, record.Outcome.Failure), ref)
+		return hostSettlement(repo, record, hostPayloadMetadata{}, delivery), policy.WithSecondary(primary, err)
+	}
+	return model.HostSettlement{}, nil
+}
+
+const hostBlockRunArtifacts = ":(exclude,top).fireweed/runs"
+
+func hostBlockIndexID(root string) (string, error) {
+	entries, err := workspace.Git(context.Background(), root, "ls-files", "--stage", "-z", "--", ".", hostBlockRunArtifacts)
+	return hostDigest([]byte(entries)), err
+}
+
+func restoreHostBlock(repo gitstore.Repository, record workflow.InvocationRecord, savedRef, priorIndex string) error {
+	ctx := context.Background()
+	root, change := repo.Root, record.Change
+	head, err := workspace.Git(ctx, root, "rev-parse", "HEAD", "HEAD^")
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(strings.Fields(head), []string{repo.Head, record.PhaseBase}) {
+		return hostPrecondition(change, "HEAD changed before the blocked checkout could be restored")
+	}
+	_, held, err := workflow.Approved(root)
+	if err != nil {
+		return err
+	}
+	if held {
+		return hostPrecondition(change, "the blocked checkout now holds a claim")
+	}
+	index, err := hostBlockIndexID(root)
+	if err != nil {
+		return err
+	}
+	staged, err := workspace.Git(ctx, root, "diff", "--cached", "--name-only", "HEAD", "--", ".", hostBlockRunArtifacts)
+	if err != nil {
+		return err
+	}
+	if staged != "" && index != priorIndex {
+		return hostPrecondition(change, "the index changed before the blocked checkout could be restored")
+	}
+
+	// Capture the live tree in a temporary index. Every file must match either
+	// the saved work or the block commit before restoring over it.
+	dir, err := os.MkdirTemp("", "fireweed-host-block-*")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(dir)
+	git := func(input string, args ...string) (string, error) {
+		result, err := gitstore.Run(ctx, gitstore.Request{
+			Dir: root, Args: append([]string{"git", "-c", "core.hooksPath=/dev/null"}, args...),
+			Env:   map[string]string{"GIT_INDEX_FILE": filepath.Join(dir, "index"), "GIT_NO_LAZY_FETCH": "1"},
+			Input: []byte(input), Timeout: 30 * time.Second,
+		})
+		if err != nil {
+			err = fmt.Errorf("inspect interrupted block with git %s: %w: %s", args[0], err, strings.TrimSpace(result.Stderr))
+		}
+		return result.Stdout, err
+	}
+	if _, err := git("", "read-tree", savedRef); err != nil {
+		return err
+	}
+	if _, err := git("", "add", "-u", "--", ".", hostBlockRunArtifacts); err != nil {
+		return err
+	}
+	untracked, err := git("", "ls-files", "--others", "--exclude-standard", "-z", "--", ".", hostBlockRunArtifacts)
+	if err != nil {
+		return err
+	}
+	if untracked != "" {
+		if _, err := git(untracked, "--literal-pathspecs", "add", "--pathspec-from-file=-", "--pathspec-file-nul"); err != nil {
+			return err
+		}
+	}
+	changesFrom := func(ref string) (string, error) {
+		return git("", "diff", "--cached", "--name-only", "--no-renames", "-z", ref, "--", ".", hostBlockRunArtifacts)
+	}
+	fromSaved, err := changesFrom(savedRef)
+	if err != nil {
+		return err
+	}
+	fromBlock, err := changesFrom(repo.Head)
+	if err != nil {
+		return err
+	}
+	savedChanges := make(map[string]bool)
+	for _, name := range strings.Split(fromSaved, "\x00") {
+		savedChanges[name] = true
+	}
+	for _, name := range strings.Split(fromBlock, "\x00") {
+		if name != "" && savedChanges[name] {
+			return hostPrecondition(name, "the file changed before the blocked checkout could be restored")
+		}
+	}
+	if _, err := workspace.Git(ctx, root, "restore", "--staged", "--worktree", "--source", repo.Head, "--", ".", hostBlockRunArtifacts); err != nil {
+		return err
+	}
+	if _, err := workspace.Git(ctx, root, "clean", "-fd", "--", ".", hostBlockRunArtifacts); err != nil {
+		return err
+	}
+	_, err = workspace.Git(ctx, root, "reset", "-q", repo.Head, "--", ".fireweed/runs/")
+	return err
+}
+
+func hostExhaustionError(phase string, failure *project.Diagnostic) error {
+	cause := fmt.Errorf("%s hosted attempt allowance exhausted", phase)
 	if failure != nil {
 		detail := errors.New(failure.Message)
 		if failure.Code != "" {
 			detail = contracts.CodedError{Code: failure.Code, Subject: failure.Path, Cause: detail}
 		}
-		primary = fmt.Errorf("%v: %w", cause, detail)
+		return fmt.Errorf("%v: %w", cause, detail)
 	}
+	return cause
+}
+
+func blockHostExhaustion(state workflow.State, failure *project.Diagnostic) error {
+	primary := hostExhaustionError(state.Phase, failure)
 	block, err := workflow.Block(workflow.BlockRequest{Root: state.Snapshot.Root, Change: state.Change.Path, Reason: primary.Error()})
 	if block.AttemptRef != "" {
 		primary = fmt.Errorf("%w (saved attempt %s)", primary, block.AttemptRef)
