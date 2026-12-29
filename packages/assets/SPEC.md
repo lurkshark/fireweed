@@ -447,6 +447,25 @@ credentials and restricted audit inputs. It MUST warn that a denied
 permission request can fail an invocation after its edits are complete and
 that raw JSON output can make the doctor reply check pass without a reply.
 
+### AST-103
+CommandHelp for delegate MUST show complete JSON objects for a request, a
+worker completion and a successful audit completion. Together they MUST use
+the exact fields fresh_history, cancellation, models, efforts,
+workspace_confined, tools_disabled, filesystem_disabled,
+stopped_invocation_id, session, role, model, effort, outcome and audit.
+
+### AST-104
+The guide MUST state which fields are required and when to send
+stopped_invocation_id and audit. It MUST list the accepted roles worker and
+audit, and the outcomes success, launch_failure, exit_failure, canceled,
+timeout and usage_limit. It MUST say that other fields are rejected.
+
+### AST-105
+The guide MUST tell coordinators to submit a completion before the invocation
+deadline and explain that verification can continue after it. It MUST explain
+that a failed verification on the last attempt saves the work and blocks the
+change, and that the owner uses recover to resume it.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

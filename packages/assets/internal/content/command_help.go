@@ -760,6 +760,52 @@ When audit is due in that mode, use fireweed delegate audit <change> once and
 inspect the result. Fireweed invokes the configured audit.agent in its
 restricted audit workspace.
 
+Request JSON
+Send one object on stdin to fireweed delegate request <change>. Set
+fresh_history to true for every hosted session. Workers also require
+cancellation to be true. For the tool-free hosted audit policy, both
+tools_disabled and filesystem_disabled must be true. Omitted capabilities
+count as unavailable. When agent.host requires a model or effort, include
+the configured identifier in the corresponding models or efforts array.
+Use workspace_confined to report whether the host confines workers to the
+checkout.
+
+Omit stopped_invocation_id from the first request. For a replacement,
+send stopped_invocation_id with the old invocation ID only after confirming
+that its session has stopped and status calls for the stop report.
+
+Example first request
+
+  {"fresh_history": true, "cancellation": true, "models": ["example"],
+   "efforts": ["high"], "workspace_confined": false,
+   "tools_disabled": true, "filesystem_disabled": true}
+
+Example replacement request with a confirmed stop
+
+  {"fresh_history": true, "cancellation": true, "models": ["example"],
+   "efforts": ["high"], "workspace_confined": false,
+   "tools_disabled": true, "filesystem_disabled": true,
+   "stopped_invocation_id": "<id>"}
+
+Completion JSON
+Every completion requires session, role, model, effort and outcome.
+The accepted roles are worker and audit. The accepted outcomes are success,
+launch_failure, exit_failure, canceled, timeout and usage_limit. The
+invocation status is spelled cancelled. Send the audit field only for a
+successful hosted audit, with the auditor's full Audit Markdown. Fireweed
+rejects other JSON fields in requests and completions.
+
+Example worker completion
+
+  {"session": "session-1", "role": "worker", "model": "example",
+   "effort": "high", "outcome": "success"}
+
+Example successful hosted audit completion
+
+  {"session": "session-2", "role": "audit", "model": "example",
+   "effort": "high", "outcome": "success",
+   "audit": "## Audit\n\nNo findings\nChecked IDs: LED-001, LED-002\n"}
+
 Codex coordinator loop (pseudocode)
 
   fireweed start <change> once for the approved change
@@ -778,7 +824,8 @@ Codex coordinator loop (pseudocode)
       save the invocation ID outside the checkout before launching the session
       read the role payload file and start only the selected role as described below
       save the host session identifier with the invocation ID immediately after launch
-      wait for the session to finish or stop it at the invocation deadline
+      wait for the session to finish, leaving time to submit before the deadline
+      if the deadline passes, follow cancellation and recovery below and return to status
       submit the session facts and outcome to fireweed delegate complete <id> --json on stdin
     follow the returned action, or inspect delegate status after a failed call
     honor the remaining attempts and any stop for the owner
@@ -824,6 +871,9 @@ Example round with five fresh sessions
 
 If verification fails and the returned action permits a retry, request a new
 session. Fireweed supplies the applicable verification feedback in its payload.
+If verification fails on the last attempt, Fireweed saves the work and blocks
+the change. The owner uses fireweed recover <change> --attempt N --reason TEXT
+to resume the blocked change.
 
 What the host declares and what Fireweed checks
 The host claims fresh history, available model and effort settings,
@@ -855,6 +905,8 @@ Inspect delegate status from the original checkout to reconcile the recorded
 result and next action. Take blocked work and review stops to the owner. See
 fireweed help recover for explicitly restoring a blocked attempt.
 
+Submit the completion before the invocation deadline. Once Fireweed admits
+the completion, verification can continue after the deadline.
 Allow delegate complete the full verification time. If the host has a short
 foreground command limit, run completion in the background and collect its
 exit status and output when it finishes. If the process is killed during
