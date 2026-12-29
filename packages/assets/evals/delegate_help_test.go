@@ -1,11 +1,13 @@
 package evals_test
 
 import (
+	"encoding/json"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/lurkshark/fireweed/packages/assets"
+	"github.com/lurkshark/fireweed/packages/contracts"
 	"gopkg.in/yaml.v3"
 )
 
@@ -96,6 +98,146 @@ func Test_AST_100_DelegateDurabilityAndVerification(t *testing.T) {
 	requireContextHelpPassage(t, passages, "allow delegate complete the full verification time",
 		`\bdelegate complete\b`, `\b(?:allow|wait|give|budget)\w*\b`, `\bfull verification\b`,
 		`\b(?:time|finish|duration|runs? to completion)\b`)
+}
+
+func Test_AST_103_DelegateJSONExamples(t *testing.T) {
+	page := mustCommandHelp(t, "delegate")
+	// Read JSON objects from the help itself, regardless of indentation or fences.
+	starts := regexp.MustCompile(`(?m)^[ \t]*\{`).FindAllStringIndex(page, -1)
+	var request, stoppedRequest, worker, audit bool
+	for _, start := range starts {
+		var fields map[string]any
+		decoder := json.NewDecoder(strings.NewReader(page[start[0]:]))
+		if err := decoder.Decode(&fields); err != nil {
+			t.Errorf("invalid delegate JSON example: %v", err)
+			continue
+		}
+		lineEnd, _, _ := strings.Cut(page[start[0]+int(decoder.InputOffset()):], "\n")
+		if strings.TrimSpace(lineEnd) != "" {
+			t.Errorf("extra text after delegate JSON object: %q", lineEnd)
+		}
+		if _, completion := fields["role"]; completion {
+			worker = checkDelegateCompletionExample(t, fields, "worker") || worker
+			audit = checkDelegateCompletionExample(t, fields, "audit") || audit
+			continue
+		}
+
+		request = true
+		expectedFields := 7
+		if stopped, present := fields["stopped_invocation_id"]; present {
+			expectedFields++
+			stoppedRequest = true
+			if id, ok := stopped.(string); !ok || strings.TrimSpace(id) == "" {
+				t.Error("stopped_invocation_id must be a nonempty string")
+			}
+		}
+		if len(fields) != expectedFields {
+			t.Errorf("request example has missing or unexpected fields: %v", fields)
+		}
+		for _, key := range []string{"fresh_history", "cancellation", "workspace_confined", "tools_disabled", "filesystem_disabled"} {
+			value, ok := fields[key].(bool)
+			if !ok || (key != "workspace_confined" && !value) {
+				t.Errorf("request example has invalid %s: %v", key, fields[key])
+			}
+		}
+		for _, key := range []string{"models", "efforts"} {
+			values, ok := fields[key].([]any)
+			if !ok || len(values) == 0 {
+				t.Errorf("request example needs a nonempty %s array", key)
+			}
+			for _, value := range values {
+				if name, ok := value.(string); !ok || strings.TrimSpace(name) == "" {
+					t.Errorf("request example %s must contain nonempty strings, got %v", key, value)
+				}
+			}
+		}
+	}
+	if !request || !stoppedRequest || !worker || !audit {
+		t.Errorf("delegate help needs JSON examples for a request with stopped_invocation_id, a worker completion and a successful audit completion. Found request=%t stopped_invocation_id=%t worker=%t audit=%t", request, stoppedRequest, worker, audit)
+	}
+}
+
+func checkDelegateCompletionExample(t *testing.T, fields map[string]any, role string) bool {
+	t.Helper()
+	if fields["role"] != role {
+		return false
+	}
+	keys := []string{"session", "role", "model", "effort", "outcome"}
+	if role == "audit" {
+		keys = append(keys, "audit")
+	}
+	if len(fields) != len(keys) {
+		t.Errorf("%s completion example must use exactly %v, got %v", role, keys, fields)
+	}
+	for _, key := range keys {
+		if value, ok := fields[key].(string); !ok || strings.TrimSpace(value) == "" {
+			t.Errorf("%s completion example needs a nonempty %s string", role, key)
+		}
+	}
+	if role == "audit" {
+		if fields["outcome"] != "success" {
+			t.Error("hosted audit example must report the success outcome")
+		}
+		markdown, _ := fields["audit"].(string)
+		body, ok := contracts.Section(markdown, "Audit")
+		verdict, err := contracts.ParseAudit(body)
+		if !ok || err != nil || !verdict.Pass || len(verdict.CheckedIDs) == 0 {
+			t.Errorf("audit example needs a passing ## Audit section with checked IDs, got %q", markdown)
+		}
+	} else {
+		outcome, _ := fields["outcome"].(string)
+		requirePattern(t, outcome, `^(?:success|launch_failure|exit_failure|canceled|timeout|usage_limit)$`, "valid worker outcome")
+	}
+	return true
+}
+
+func Test_AST_104_DelegateJSONRules(t *testing.T) {
+	passages := cacheHelpPassages(mustCommandHelp(t, "delegate"))
+	const required = `\b(?:requir\w*|must|needs?|always|set)\b`
+	const excluded = `\b(?:omit\w*|leave\b[^.!?]*\bout|exclude\w*|without|only)\b`
+	requireContextHelpPassage(t, passages, "require fresh_history to be true for each hosted session",
+		`\bfresh_history\b`, `\btrue\b`, required, `\b(?:each|every|all)\b`, `\bsessions?\b`)
+	requireContextHelpPassage(t, passages, "require true cancellation for workers",
+		`\bcancellation\b`, `\btrue\b`, required, `\bworkers?\b`)
+	requireContextHelpPassage(t, passages, "require both access limits to be true for a tool-free hosted audit",
+		`\btools_disabled\b`, `\bfilesystem_disabled\b`, `\btrue\b`, required, `\baudit\w*\b`)
+	requireContextHelpPassage(t, passages, "treat omitted capabilities as unavailable",
+		`\b(?:omitted|missing|unspecified|absent|unreported)\b`, `\bcapabilit\w*\b`, `\b(?:unavailable|unsupported|false)\b`)
+	requireContextHelpPassage(t, passages, "send models and efforts when agent.host requires a selection",
+		`\bmodels\b`, `\befforts\b`, `\bagent\.host\b`, `\b(?:when|if|for)\b`, `\b(?:select\w*|configur\w*|specif\w*|requir\w*)\b`)
+	requireContextHelpPassage(t, passages, "send stopped_invocation_id only after confirming the previous session stopped",
+		`\bstopped_invocation_id\b`, `\b(?:after|once|only when)\b`, `\bconfirm\w*\b`, `\bsession\b`, `\b(?:stopped|terminated|exited)\b`)
+	requireContextHelpPassage(t, passages, "omit stopped_invocation_id from the first request",
+		`\bstopped_invocation_id\b`, excluded, `\b(?:first|initial) request\b`)
+	requireContextHelpPassage(t, passages, "require session, role, model, effort and outcome in every completion",
+		`\bcompletion\b`, required, `\bsession\b`, `\brole\b`, `\bmodel\b`, `\beffort\b`, `\boutcome\b`)
+	requireContextHelpPassage(t, passages, "include the audit field only for successful hosted audits",
+		`\b(?:send|include|provide|requir\w*)\b[^.!?]*\baudit\b|\baudit\b[^.!?]*\b(?:field|include\w*|requir\w*)\b`,
+		`\bonly\b`, `\bsuccess(?:ful)?\b`, `\bhosted\b`)
+	requireContextHelpPassage(t, passages, "list worker and audit as accepted roles",
+		`\broles?\b`, `\b(?-i:worker)\b`, `\b(?-i:audit)\b`, `\b(?:accept\w*|valid|one of|either|are|must)\b`)
+	requireContextHelpPassage(t, passages, "list all six exact host outcomes",
+		`\boutcomes?\b`, `\b(?-i:success)\b`, `\b(?-i:launch_failure)\b`, `\b(?-i:exit_failure)\b`,
+		`\b(?-i:canceled)\b`, `\b(?-i:timeout)\b`, `\b(?-i:usage_limit)\b`)
+	requireContextHelpPassage(t, passages, "say that other JSON fields are rejected",
+		`\b(?:other|unknown|undocumented|unrecognized|extra)\b`, `\b(?:fields?|keys?)\b`, `\breject\w*\b`)
+}
+
+func Test_AST_105_DelegateDeadlineAndFinalAttempt(t *testing.T) {
+	passages := cacheHelpPassages(mustCommandHelp(t, "delegate"))
+	const deadline = `\b(?:the )?invocation(?:'s)? deadline\b`
+	const submit = `\b(?:submit|send|deliver)\w*\b[^.!?]*\b(?:completion|delegate complete)\b`
+	requireContextHelpPassage(t, passages, "submit the completion before the invocation deadline",
+		submit+`[^.!?]*\bbefore\s+`+deadline+`|\bbefore\s+`+deadline+`[^.!?]*`+submit)
+	requireContextHelpPassage(t, passages, "allow verification to continue after the invocation deadline",
+		`\bverification\b`, `\b(?:can|may|continues?)\b`,
+		`\b(?:after|past|beyond)\s+(?:it\b|(?:the )?(?:invocation )?deadline\b)|\boutlast\w*\b[^.!?]*\bdeadline\b`)
+	requireContextHelpPassage(t, passages, "save the work and block the change when verification fails on the final attempt",
+		`\bverif\w*\b`, `\bfail\w*\b`, `\b(?:last|final) (?:\w+ )?attempt\b`,
+		`\b(?:sav\w*|preserv\w*|retain\w*)\b[^.!?]*\b(?:work|edits|attempt)\b`,
+		`\bblock\w*\b[^.!?]*\bchange\b|\bchange\b[^.!?]*\bblocked\b`)
+	requireContextHelpPassage(t, passages, "direct the owner to recover to resume the blocked change",
+		`\bowner\b`, `\b(?:use|run)\w*\b[^.!?]*\brecover\b`, `\b(?:resum\w*|restor\w*)\b`, `\bblock\w*\b`)
 }
 
 func checkDelegateConfigExample(t *testing.T, page string) {
