@@ -3,7 +3,7 @@ bases:
     PRJ-103: ddec23ac
     PRJ-104: abe24d94
 module: project
-phase: impl
+phase: applied
 run: 20261229T012350-c3f93cfb211026ea09389a16
 ---
 
@@ -87,4 +87,5 @@ No findings; checked PRJ-106, PRJ-103, PRJ-104
 
 - evals 2026-12-29T01:27:40.835027084Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=463 failing=14 passing=449
 - audit 2026-12-29T01:28:00.631243704Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
+- impl 2026-12-29T02:00:51.145709882Z agent=codex fireweed=0.3.1 playbook=207a5c2f00b27912675d61410b96197c1266336521f13d85cf071b47c901ffad tests=2076 failing=0 passing=2076
 

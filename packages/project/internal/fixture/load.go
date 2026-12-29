@@ -26,18 +26,23 @@ type projectSource struct {
 }
 
 func Load(root string) (model.Snapshot, error) {
-	return loadWorking(root, false)
+	return loadWorking(root, false, CheckCompatibility)
 }
 
 func LoadForCheck(root string) (model.Snapshot, error) {
-	return loadWorking(root, true)
+	return loadWorking(root, true, func(config map[string]any) error {
+		if err := CheckCompatibility(config); err != nil {
+			return err
+		}
+		return checkHostedAuditMode(config)
+	})
 }
 
-func loadWorking(root string, checkSpecsSection bool) (model.Snapshot, error) {
+func loadWorking(root string, checkSpecsSection bool, checkConfig func(map[string]any) error) (model.Snapshot, error) {
 	return load(root, projectSource{
 		read:        func(file string) ([]byte, error) { return os.ReadFile(source.Path(root, file)) },
 		dirs:        func(patterns []string) ([]string, error) { return workingDirs(root, patterns) },
-		checkConfig: CheckCompatibility,
+		checkConfig: checkConfig,
 	}, checkSpecsSection)
 }
 

@@ -409,21 +409,31 @@ projection, including local Added handles. It MUST allow historical
 references to subsequently removed IDs in archived entries.
 
 ### PRJ-103
-ResolveHostPolicy MUST treat an absent agent.host as disabled. With a
-worker mapping, which may be empty, it MUST select agent.default and use
-command audit unless agent.host.audit is a mapping requesting a tool-free
-verdict. It MUST retain configured commands for ordinary execution.
+ResolveHostPolicy MUST disable delegation when agent.host is absent. With
+a worker mapping, which may be empty, it MUST select agent.default and
+retain configured commands for ordinary execution. With delegation and
+audit enabled it MUST return AuditCommand for absent agent.host.audit,
+AuditToolFree for an audit mapping with mode omitted or set to strict,
+and AuditTrusted only for explicit mode trusted.
 
 ### PRJ-104
 Each hosted role MUST accept optional nonempty model and effort strings as
-required selections. ResolveHostPolicy MUST reject a present agent.host
-without a worker mapping, unknown host fields, invalid role settings or an
-invalid alias reference with C01 naming the setting without its value.
+required selections. ResolveHostPolicy MUST allow mode only in the hosted
+audit mapping, accepting exactly the strings strict and trusted. It MUST
+reject invalid mode values, a present host without a worker mapping,
+nonmapping roles, unknown host fields, invalid role settings and invalid
+alias references with C01 naming the offending setting without its value.
 
 ### PRJ-105
 With delegation and audit enabled, ResolveHostPolicy MUST reject an omitted
 audit.agent with C01 instead of inheriting agent.default. Hosted audit MUST
 require enabled audit and an audit.agent distinct from agent.default.
+
+### PRJ-106
+Check MUST report a non-warning C01 for an invalid agent.host.audit.mode
+in fireweed.yaml, naming the setting without its value. It MUST accept
+omission and both valid modes under PRJ-104 without requiring delegation
+in command-only projects.
 
 ## Decisions
 
