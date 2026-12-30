@@ -55,9 +55,9 @@ the committed tree, so commit author infrastructure before a real release.
 and the `C` locale so commits and filename sorting do not depend on the host.
 Both CI and release checks install the Node/pnpm and Python/uv recipe tools.
 
-GitHub CI runs the race suite, vet, build and project checks on Linux and macOS,
-and separately exercises snapshot packaging. It builds the product at
-`bin/fireweed`; it does not replace the local rebuild controller.
+GitHub CI runs the race suite, vet, build, project checks and snapshot packaging
+on Linux. It builds the product at `bin/fireweed` and leaves the local rebuild
+controller unchanged. Only the Homebrew bottle jobs use macOS runners.
 
 `fireweed verify` is for a held lifecycle change. With no held change it reports
 P02. Use it during lifecycle steps and use the checks above for edits to
@@ -79,7 +79,7 @@ protected release files.
    git push origin "v$version"
    ```
 
-4. Watch the **Release** workflow. It tests Linux and macOS, rejects a malformed
+4. Watch the **Release** workflow. It runs checks on Linux, rejects a malformed
    tag or binary/tag version mismatch, builds the archives, verifies the
    generated formula, and publishes the GitHub release. Its reusable
    **Homebrew bottles** workflow then packages and tests all four native

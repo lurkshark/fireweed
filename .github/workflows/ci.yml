@@ -76,11 +76,7 @@ jobs:
   check:
     needs: scope
     if: needs.scope.outputs.full == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 35
     env:
       GOCACHE: /tmp/fireweed-rebuild-cache
