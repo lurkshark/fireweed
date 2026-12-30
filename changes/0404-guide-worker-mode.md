@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: audit
+phase: impl
 run: 20261230T075007-f7e99235681976629af0385f
 ---
 
@@ -90,4 +90,8 @@ in packages/assets/internal/content/content.go and command_help.go.
 ## Provenance
 
 - evals 2026-12-30T07:52:46.784877698Z agent=manual fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=221 failing=5 passing=216
+- audit 2026-12-30T07:53:44.16570655Z agent=manual fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked AST-107, AST-108, AST-109, AST-110, AST-111
