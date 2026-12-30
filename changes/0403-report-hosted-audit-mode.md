@@ -2,7 +2,7 @@
 bases:
     APP-195: a3880627
 module: app
-phase: audit
+phase: impl
 run: 20261230T045234-97fbea69b58a4e77f35d5a57
 ---
 
@@ -67,4 +67,8 @@ missing plain rendering belongs in the implementation-writable
 ## Provenance
 
 - evals 2026-12-30T05:06:01.875433243Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=574 failing=4 passing=570
+- audit 2026-12-30T05:06:22.147601816Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
 
+## Audit
+
+No findings; checked APP-195
