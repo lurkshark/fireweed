@@ -19,6 +19,11 @@ func TestMain(m *testing.M) {
 	if os.Getenv("FIREWEED_APP_EVAL_CLI") == "1" {
 		os.Exit(app.Run(os.Args[1:], os.Stdout, os.Stderr))
 	}
+	// The developer's worker preference must not select a mode for fixtures.
+	// Tests of explicit selections set it for their own CLI invocations.
+	if err := os.Unsetenv("FIREWEED_WORKER_MODE"); err != nil {
+		panic(err)
+	}
 	os.Exit(m.Run())
 }
 

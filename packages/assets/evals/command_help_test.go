@@ -143,7 +143,7 @@ func helpOverviewProse() string {
 }
 
 func helpOverviewEntries(overview string) map[string][]string {
-	commandNames := helpCommandNames() + `|cache|decisions`
+	commandNames := helpCommandNames() + `|cache|decisions|worker-mode`
 	names := regexp.MustCompile(`^(?:` + commandNames + `)$`)
 	columns := regexp.MustCompile(`[ \t]*:[ \t]+|[ \t]{2,}|\t|[ \t]+[-–—][ \t]+`)
 	entry := regexp.MustCompile(`^(?:[-*+] +|[0-9]+[.)] +)?[\x60*]*(` + commandNames + `)[\x60*]*(?:$|:|[ \t]+[-–—][ \t]+|[ \t]{2,}|\t)`)

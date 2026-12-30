@@ -30,7 +30,7 @@ Getting started in a Git project
 
 Setup         init, doctor
 Authoring     new-module, new-change, stamp
-Reading       list, status, show, decisions, modules, context
+Reading       list, status, show, decisions, modules, context, worker-mode
 Checks        check, coverage, check-commits, ci, pr-body
 Lifecycle     start, recover, verify, done, next, run, release, commits, abandon,
               review-challenge, delegate

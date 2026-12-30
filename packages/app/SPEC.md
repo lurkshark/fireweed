@@ -246,8 +246,11 @@ agents-md --write MUST print confirmation and exit 0 on success, or exit 2 with 
 agents-md --write --json MUST emit schema 1 with confirmation string data and empty diagnostics on success, or null data and code/message diagnostics on failure, leaving stderr empty.
 
 ### APP-074
-next MUST discover the nearest ancestor fireweed.yaml and invoke runner.Next
-for that project, supplying the actual invoking executable as Bin.
+In command mode next MUST discover the nearest ancestor fireweed.yaml
+and invoke runner.Next for that project, supplying the actual invoking
+executable as Bin. With delegate selected it MUST refuse with U01 and
+exit 2 before claiming, starting work or spending attempts, directing
+the caller to fireweed worker-mode and fireweed help delegate.
 
 ### APP-075
 next MUST accept --allow-unmerged, passing true only when present. It MUST
@@ -276,8 +279,11 @@ a nonempty reason reporting completed wait, next wait and budget on a stop.
 On failure it MUST use null data with code/message diagnostics.
 
 ### APP-080
-run MUST discover the nearest ancestor fireweed.yaml and invoke runner.Run for
-that project with the actual invoking executable as Bin.
+In command mode run MUST discover the nearest ancestor fireweed.yaml
+and invoke runner.Run for that project with the actual invoking
+executable as Bin. With delegate selected it MUST reject queue execution
+with U01 and exit 2 before claiming, starting work or spending attempts,
+pointing to fireweed worker-mode and fireweed help delegate.
 
 ### APP-081
 run --max N MUST accept a positive integer and supply it as Max, using zero
@@ -857,6 +863,59 @@ When a held phase has no attempts left and no unsettled invocation, delegate
 status and cancel MUST name the delegate request or audit command that saves
 and blocks the change. They MUST say that it starts no work and keep any
 required stop report.
+
+### APP-201
+For worker-mode, next and run the CLI MUST select command when
+FIREWEED_WORKER_MODE is absent and otherwise accept only the exact
+values command and delegate. It MUST resolve the selection on each
+invocation independently of available executables, host identity and
+the presence of hosted roles.
+
+### APP-202
+If FIREWEED_WORKER_MODE is set to anything except command or delegate,
+including an empty string, worker-mode, next and run MUST return exit 2
+and C01 naming the variable and both valid choices without echoing the
+supplied value. They MUST leave the checkout and claims untouched and
+run no hooks or agents.
+
+### APP-203
+worker-mode MUST report mode, source (default when unset, environment
+otherwise) and audit in plain text and as the same named string fields
+in schema-1 JSON data. Success MUST return exit 0 with no diagnostics.
+The query MUST leave files, index and refs unchanged and run no hooks
+or agents.
+
+### APP-204
+worker-mode MUST use the nearest project configuration, substituting
+the approved snapshot while this worktree owns a change even if the
+live configuration is missing or malformed. It MUST check compatibility
+of the selected configuration and return exit 2 with corrective C01
+for an incompatible version or missing project.
+
+### APP-205
+In command mode worker-mode MUST report audit as command when enabled
+and disabled otherwise, without requiring hosted roles. In delegate mode
+it MUST report the delivery selected by project.ResolveHostPolicy as
+disabled, command, strict for tool-free delivery, or trusted for
+explicitly trusted delivery.
+
+### APP-206
+When delegate is selected but delegation is disabled, worker-mode MUST
+return exit 2 with C01 identifying the missing hosted worker setting.
+For invalid host policy it MUST preserve the C01 setting diagnostic.
+It MUST NOT fall back to command on either failure.
+
+### APP-207
+worker-mode MUST reject extra arguments, unknown options and repeated
+`--json` with corrective U01 and exit 2. JSON output for worker-mode
+and mode-related next or run refusals MUST use schema 1 with empty
+stderr. Failures MUST carry null data and code/message diagnostics.
+
+### APP-208
+Explicit delegate operations MUST remain usable under their existing
+approval, policy and capability checks even with command selected or
+an invalid FIREWEED_WORKER_MODE. The variable MUST NOT change manual
+lifecycle commands, help, doctor probes, drills or challenge review.
 
 ## Decisions
 

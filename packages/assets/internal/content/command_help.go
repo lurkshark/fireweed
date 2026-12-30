@@ -24,6 +24,11 @@ retry. An explicit fireweed verify runs fresh checks for its selected scope.
 CI also runs fresh checks.
 `
 
+const commandWorkerHelp = `
+With FIREWEED_WORKER_MODE=delegate, Fireweed refuses to launch command
+workers. Check fireweed worker-mode and follow fireweed help delegate.
+`
+
 const automaticContextHelp = `
 Automatic context
 To opt into compact prompts, set agent.context to compact in the approved
@@ -327,6 +332,50 @@ Motivation and Provenance. Use fireweed show <module> <ID> to read the current
 spec item. See fireweed help show for spec history and fireweed help playbook
 for authoring guidance.
 `,
+	"worker-mode": `Run fireweed worker-mode before claiming work. This read-only command
+reports project configuration. It does not check host capabilities
+or CLI credentials. For a held change it uses the approved configuration.
+
+Usage
+  fireweed worker-mode [--json]
+
+Example
+  fireweed worker-mode --json
+
+Keep the same fireweed.yaml on your laptop and in Codex Cloud. Leave
+FIREWEED_WORKER_MODE unset locally for command workers. In Codex Cloud,
+set FIREWEED_WORKER_MODE=delegate in the environment.
+
+Fireweed accepts only the exact values command and delegate. Empty and
+unknown values are errors. Fireweed never detects the environment
+automatically. To use a command worker for one invocation, run
+  FIREWEED_WORKER_MODE=command fireweed next
+
+Reading the result
+  mode    Selects the command or delegate workflow.
+  source  Either default (unset) or environment (explicit selection).
+  audit   How the project delivers work to the auditor.
+
+In command mode, use fireweed next for one change or fireweed run for
+the queue. In delegate mode, follow fireweed help delegate. The host
+launches fresh sessions. Explicit fireweed delegate operations remain
+available in either mode under the project's delegation policy.
+
+For a pending delivery, check fireweed delegate status <change> before
+resuming. If the selected mode is unavailable, stop. Do not switch modes
+automatically.
+
+Delegation requires an agent.host.worker mapping, which can be empty.
+The worker selection leaves the approved audit policy unchanged.
+  disabled  No audit runs.
+  command   The auditor needs a working CLI and credentials. This applies
+            to enabled audits in command mode and to delegated work when
+            agent.host.audit is absent.
+  strict    The host must disable tools and filesystem access for the
+            auditor. This is the default for a hosted audit mapping.
+  trusted   The project explicitly opts into relying on instructions
+            with agent.host.audit.mode set to trusted.
+`,
 	"modules": `Show the project's resolved module dependency graph and zone map, including
 directories and ID prefixes. When this worktree holds a change, the command
 uses its approved projected graph. Read-only.
@@ -628,7 +677,7 @@ Option
 
 Example
   fireweed next
-` + automaticContextHelp + `
+` + commandWorkerHelp + automaticContextHelp + `
 Optional acpx command
 To opt in, put preinstalled, version-pinned copies of acpx (0.27.4 for
 this example) and the codex-acp adapter on PATH. Merge this argv example
@@ -700,11 +749,14 @@ Options
 
 Example
   fireweed run --max 3 --for 1h
-` + automaticContextHelp + `
+` + commandWorkerHelp + automaticContextHelp + `
 See fireweed help next for single-change execution.
 `,
 	"delegate": `Coordinate fresh host sessions for one approved, held change. The coordinator
 dispatches work, and Fireweed checks the result and owns phase transitions.
+
+Set FIREWEED_WORKER_MODE=delegate to select this workflow. Check the
+selection and audit delivery with fireweed worker-mode.
 
 Usage
   fireweed delegate status <change> [--json]

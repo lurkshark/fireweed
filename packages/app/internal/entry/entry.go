@@ -175,6 +175,7 @@ var commands = map[string]syntax{
 	"doctor":        {flags: "--no-agent"},
 	"agents-md":     {flags: "--write"},
 	"modules":       {},
+	"worker-mode":   {},
 	"new-module":    {min: 1, max: 1, values: "--prefix"},
 	"new-change":    {min: 2, max: 2},
 	"stamp":         {min: 1, max: 1},
@@ -349,7 +350,7 @@ func Run(args []string, out, errOut io.Writer) int {
 		(tokens[1] != "help" && tokens[1] != "--help" && tokens[1] != "-h")) {
 		return delegate(tokens[1:], jsonOptions, os.Stdin).write(out, errOut, jsonMode)
 	}
-	if jsonOptions > 1 && len(tokens) > 0 && tokens[0] == "recover" {
+	if jsonOptions > 1 && len(tokens) > 0 && (tokens[0] == "recover" || tokens[0] == "worker-mode") {
 		return failure(2, "U01", "", "Repeated option --json. "+usage(tokens)).write(out, errOut, jsonMode)
 	}
 	if result, handled := help(tokens); handled {
@@ -388,7 +389,18 @@ func (c command) execute(runDiagnostics io.Writer) response {
 	if c.name == "init" {
 		return c.initProject(dir)
 	}
-	if c.name == "modules" || c.name == "coverage" {
+	var selection workerMode
+	if c.name == "worker-mode" || c.name == "next" || c.name == "run" {
+		selection, err = selectWorkerMode()
+		if err != nil {
+			return failure(2, "C01", "", err.Error())
+		}
+		if selection.Mode == "delegate" && c.name != "worker-mode" {
+			return failure(2, "U01", "", "FIREWEED_WORKER_MODE=delegate prevents "+c.name+
+				" from launching command workers. Check fireweed worker-mode and follow fireweed help delegate.")
+		}
+	}
+	if c.name == "modules" || c.name == "coverage" || c.name == "worker-mode" {
 		root, approved, err := discoverApproved(dir)
 		if err != nil {
 			return configFailure(err)
@@ -398,7 +410,10 @@ func (c command) execute(runDiagnostics io.Writer) response {
 				return approvedConfigFailure(err, approved.Slug)
 			}
 		}
-		if c.name == "modules" {
+		switch c.name {
+		case "worker-mode":
+			return selection.report(root, approved)
+		case "modules":
 			return modules(root, approved)
 		}
 		return c.coverage(root, approved)
