@@ -3,7 +3,7 @@ bases:
     AST-098: 9f937df2
     AST-099: 3ee43aa0
 module: assets
-phase: audit
+phase: impl
 run: 20261230T042417-f35cde08ef175be14c7b8feb
 ---
 
@@ -99,7 +99,11 @@ Controller verification generated the expected failing cases for the three
 assigned IDs. Full verification stopped at the unrelated AST-053 TypeScript
 recipe baseline. A standalone rerun reproduced Node reporting `EPERM` from
 `spawnSync`.
+## Audit
+
+No findings; checked AST-106, AST-098, AST-099
 ## Provenance
 
 - evals 2026-12-30T04:30:54.529436313Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=216 failing=4 passing=212
+- audit 2026-12-30T04:31:12.091070862Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
 
