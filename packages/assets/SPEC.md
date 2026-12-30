@@ -479,6 +479,41 @@ that omitting the mapping selects command audit, while omitting mode in
 the mapping or specifying strict selects strict delivery. It MUST require
 both flags true only for strict and rule out fallback to trusted.
 
+### AST-107
+Help MUST list worker-mode as a read command. CommandHelp for worker-mode
+MUST show `fireweed worker-mode --json` and explain mode, source and
+audit. It MUST show how to leave FIREWEED_WORKER_MODE unset locally for
+command workers and set it to delegate in Codex Cloud without editing
+the project configuration.
+
+### AST-108
+The worker-mode page MUST document the exact values command and delegate,
+rejection of empty or unknown values, and the absence of automatic
+environment detection. It MUST show a one-invocation command override
+and explain that explicit delegate operations remain available in
+either mode.
+
+### AST-109
+The worker-mode page MUST direct coordinators to check the mode before
+claiming work, use next or run in command mode and follow
+`fireweed help delegate` in delegate mode. It MUST explain that the host
+launches fresh sessions and that an existing delivery requires delegate
+status before resuming. It MUST direct coordinators to stop on an
+unavailable mode instead of switching automatically.
+
+### AST-110
+The worker-mode page MUST explain that delegation requires a hosted worker
+mapping and leaves the project's audit policy intact. It MUST distinguish
+disabled audit, command audit requiring a usable CLI, strict isolation
+and explicitly trusted delivery. It MUST distinguish a configuration
+report from a check of host capabilities.
+
+### AST-111
+The next and run pages MUST each explain that FIREWEED_WORKER_MODE=delegate
+stops command execution and point to fireweed worker-mode and fireweed
+help delegate. The delegate page MUST show how to select delegation with
+FIREWEED_WORKER_MODE and inspect it with fireweed worker-mode.
+
 ## Decisions
 
 [0014-go-setup-bundle] Recipe files use .fireweed/recipes/go.md, .fireweed/hooks.go,

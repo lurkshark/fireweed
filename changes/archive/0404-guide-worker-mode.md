@@ -1,6 +1,6 @@
 ---
 module: assets
-phase: impl
+phase: applied
 run: 20261230T075007-f7e99235681976629af0385f
 ---
 
@@ -91,6 +91,7 @@ in packages/assets/internal/content/content.go and command_help.go.
 
 - evals 2026-12-30T07:52:46.784877698Z agent=manual fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=221 failing=5 passing=216
 - audit 2026-12-30T07:53:44.16570655Z agent=manual fireweed=0.3.1 playbook=af82dfbbb21a41a13c693f48de95ff7540e3b1a20f18c8f6a1a65e0106b7dc96 tests=0 failing=0 passing=0
+- impl 2026-12-30T08:17:35.2678481Z agent=manual fireweed=0.3.1 playbook=5f856d6bcab308b9ff1a8a7c03b9d2547744112aba81dd30dea8f61ec8062b03 tests=2314 failing=0 passing=2314
 
 ## Audit
 
