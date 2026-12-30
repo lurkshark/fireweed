@@ -3,7 +3,7 @@ bases:
     AST-098: 9f937df2
     AST-099: 3ee43aa0
 module: assets
-phase: impl
+phase: applied
 run: 20261230T042417-f35cde08ef175be14c7b8feb
 ---
 
@@ -106,4 +106,5 @@ No findings; checked AST-106, AST-098, AST-099
 
 - evals 2026-12-30T04:30:54.529436313Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=216 failing=4 passing=212
 - audit 2026-12-30T04:31:12.091070862Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
+- impl 2026-12-30T04:52:17.695035815Z agent=codex fireweed=0.3.1 playbook=207a5c2f00b27912675d61410b96197c1266336521f13d85cf071b47c901ffad tests=2305 failing=0 passing=2305
 
