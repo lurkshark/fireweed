@@ -3,6 +3,8 @@ bases:
     AST-098: 9f937df2
     AST-099: 3ee43aa0
 module: assets
+phase: audit
+run: 20261230T042417-f35cde08ef175be14c7b8feb
 ---
 
 ## Motivation
@@ -20,7 +22,7 @@ Keep the shared audit playbook and ordinary command guides unchanged.
 
 ## Added
 
-### new:audit-mode-examples
+### AST-106
 Delegate help MUST show mode trusted in a hosted audit mapping with
 distinct command aliases, model and effort for each role, and a matching
 request with tools_disabled and filesystem_disabled false. It MUST explain
@@ -85,3 +87,19 @@ delivery give the restriction before the first read. If the packet is
 unreadable, stop instead of exploring the checkout. Submit the verdict
 in audit only on successful completion. Keep the built-in playbook's
 file-edit instruction subordinate to the hosted reply instructions.
+
+The delegate evals parse the displayed configuration and requests and compare
+the hosted selections. The baseline fails the new coverage for AST-098,
+AST-099 and AST-106. The existing strict JSON, completion and deadline checks
+pass. The implementation can update the delegate page in
+`packages/assets/internal/content/command_help.go` through the existing
+`CommandHelp` entry point.
+
+Controller verification generated the expected failing cases for the three
+assigned IDs. Full verification stopped at the unrelated AST-053 TypeScript
+recipe baseline. A standalone rerun reproduced Node reporting `EPERM` from
+`spawnSync`.
+## Provenance
+
+- evals 2026-12-30T04:30:54.529436313Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=216 failing=4 passing=212
+
