@@ -24,9 +24,26 @@ const (
 	delegatedFinding     = auditValueFinding + " — There is no assertion about a subsequent call."
 	delegatedBook        = "# Project audit instructions Ω\n\nEdit the held change file and write the result in its Audit section.\n"
 	delegatedWorkerModel = "fixture-model"
+	hostedAuditSettings  = "    audit: {model: " + delegatedWorkerModel + ", effort: high"
 )
 
+func delegatedAuditSettings(mode string) string {
+	switch mode {
+	case "command":
+		return ""
+	case "verdict":
+		return hostedAuditSettings + "}\n"
+	default:
+		return hostedAuditSettings + ", mode: " + mode + "}\n"
+	}
+}
+
 func delegatedAuditFixture(t *testing.T, mode string, attempts, rounds, budget int, book string) nextFixture {
+	t.Helper()
+	return delegatedAuditFixtureWithPolicy(t, hostPolicy+delegatedAuditSettings(mode), attempts, rounds, budget, book)
+}
+
+func delegatedAuditFixtureWithPolicy(t *testing.T, hostSettings string, attempts, rounds, budget int, book string) nextFixture {
 	t.Helper()
 	f := newNextFixture(t, true, true, "exit")
 	change := nextRead(t, f.root, nextChange)
@@ -96,14 +113,9 @@ esac
 	config = strings.Replace(config, "audit:\n", fmt.Sprintf("audit:\n  max_rounds: %d\n", rounds), 1)
 	config += fmt.Sprintf("attempts: %d\n", attempts)
 	nextWrite(t, f.root, "fireweed.yaml", config)
-	settings := hostPolicy + "  context: compact\n"
-	if mode == "verdict" {
-		settings = hostPolicy + "    audit: {model: " + delegatedWorkerModel + ", effort: high}\n  context: compact\n"
-	}
+	settings := hostSettings + "  context: compact\n"
 	if budget > 0 {
 		settings += fmt.Sprintf("  max_prompt_bytes: %d\n", budget)
-		// Compact worker delivery lists the file. Verdict delivery needs its body.
-		nextWrite(t, f.root, "packages/alpha/evals/large.txt", strings.Repeat("Ω", budget))
 	}
 	hostStart(t, f, settings)
 	return f
@@ -114,6 +126,13 @@ func delegatedVerdictRequest(f nextFixture) runner.HostRequest {
 	req.Capabilities.ToolsDisabled = true
 	req.Capabilities.FilesystemDisabled = true
 	return req
+}
+
+func delegatedAuditRequest(f nextFixture, mode string) runner.HostRequest {
+	if mode == "trusted" {
+		return hostRequest(f.root)
+	}
+	return delegatedVerdictRequest(f)
 }
 
 func writeDelegatedEvals(t *testing.T, f nextFixture, correction bool) {
@@ -167,25 +186,48 @@ func verdictCompletion(f nextFixture, delivery runner.HostResult, session, markd
 
 func auditMarkdown(body string) string { return "## Audit\n\n" + body + "\n" }
 
-func assertDelegatedAuditPayload(t *testing.T, f nextFixture, delivery runner.HostResult, book string, open ...string) {
+func assertDelegatedAuditPayload(t *testing.T, f nextFixture, delivery runner.HostResult, mode, book string, open ...string) string {
 	t.Helper()
 	envelope := delivery.Envelope
 	if envelope.Role != "audit" || envelope.Phase != "audit" || envelope.Alias != "fixture-auditor" ||
 		envelope.RequiredModel != delegatedWorkerModel || envelope.RequiredEffort != "high" ||
-		!envelope.Declared.FreshHistory || !envelope.Declared.ToolsDisabled || !envelope.Declared.FilesystemDisabled {
+		envelope.Workspace != "" || envelope.ContextMode != "full" || !envelope.Declared.FreshHistory ||
+		mode != "trusted" && (!envelope.Declared.ToolsDisabled || !envelope.Declared.FilesystemDisabled) {
 		t.Errorf("unexpected hosted audit envelope: %+v", envelope)
 	}
 	prompt := string(hostPayload(t, delivery))
 	assertAuditFormattingScope(t, prompt, book, open...)
 	for _, want := range []string{
-		nextRead(t, f.root, nextChange), "Alpha MUST return its value.", auditReturnClause,
+		nextRead(t, f.root, nextChange),
 		nextRead(t, f.root, delegatedEval), nextRead(t, f.root, "packages/alpha/evals/existing_test.go"),
 	} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("verdict payload omitted %q", want)
 		}
 	}
+	// The same clause appears in the change's Added section. Parse the projected
+	// Specs section to check the copy the auditor will rely on.
+	spec, _ := contracts.Section(prompt, "Specs")
+	items, err := contracts.ParseItems(spec)
+	for _, want := range []struct{ id, clause string }{
+		{"ALP-001", "Alpha MUST return its value."},
+		{"ALP-002", "Alpha MUST return the new value."},
+		{"ALP-002", auditReturnClause},
+		{"ALP-003", "Alpha MUST stop returning the old value."},
+	} {
+		if err != nil || !slices.ContainsFunc(items, func(item contracts.Item) bool {
+			return item.ID == want.id && strings.Contains(item.Body, want.clause)
+		}) {
+			t.Errorf("projected Specs section lacks %s with clause %q: %v", want.id, want.clause, err)
+		}
+	}
 	assertNoDelegatedWorkerContext(t, f, prompt)
+	for _, marker := range []string{delivery.Envelope.InvocationID, delivery.PayloadPath, "PermittedOperations"} {
+		if strings.Contains(prompt, marker) {
+			t.Errorf("audit payload exposed coordinator metadata %q", marker)
+		}
+	}
+	return prompt
 }
 
 func assertNoDelegatedWorkerContext(t *testing.T, f nextFixture, prompt string) {
@@ -198,44 +240,34 @@ func assertNoDelegatedWorkerContext(t *testing.T, f nextFixture, prompt string) 
 	}
 }
 
-func Test_RUN_109_HostAuditRequiresIsolationAndInlinesCompactEvalBodies(t *testing.T) {
+func Test_RUN_109_RUN_110_HostAuditInlinesCompactEvalBodies(t *testing.T) {
 	book, err := assets.Playbook("audit")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, override := range []string{"", delegatedBook} {
-		name, want := "embedded", book
-		if override != "" {
-			name, want = "project override", override
-		}
-		t.Run(name, func(t *testing.T) {
-			f := delegatedAuditFixture(t, "verdict", 2, 2, 0, override)
-			worker := delegatedAuditReady(t, f)
+	for _, tc := range []struct{ mode, override, book string }{
+		{"verdict", "", book},
+		{"strict", hostedAuditConflictingBook, hostedAuditConflictingBook},
+		{"trusted", hostedAuditConflictingBook, hostedAuditConflictingBook},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			f := delegatedAuditFixture(t, tc.mode, 2, 2, 0, tc.override)
+			worker := settlementDispatch(t, hostRequest(f.root))
 			if worker.Envelope.ContextMode != "compact" {
 				t.Fatal("fixture worker did not receive compact context")
 			}
-			for _, refusal := range []struct {
-				name string
-				edit func(*runner.HostCapabilities)
-			}{
-				{"shared checkout with read access", func(c *runner.HostCapabilities) {
-					c.WorkspaceConfined, c.FilesystemDisabled = true, false
-				}},
-				{"tools available", func(c *runner.HostCapabilities) { c.ToolsDisabled = false }},
-				{"prior history", func(c *runner.HostCapabilities) { c.FreshHistory = false }},
-			} {
-				t.Run(refusal.name, func(t *testing.T) {
-					req := delegatedVerdictRequest(f)
-					refusal.edit(&req.Capabilities)
-					refusedHost(t, f, req, "P01")
-				})
-			}
-			req := delegatedVerdictRequest(f)
+			workerPrompt := string(hostPayload(t, worker))
+			finishDelegatedEvals(t, f, worker, "first-evals-worker", false)
+			req := delegatedAuditRequest(f, tc.mode)
 			got := settlementDispatch(t, req)
-			assertDelegatedAuditPayload(t, f, got, want, "ALP-002", "ALP-003")
+			packet := assertDelegatedAuditPayload(t, f, got, tc.mode, tc.book, "ALP-002", "ALP-003")
+			assertHostedAuditInstructions(t, f, packet, tc.book, tc.mode)
+			if strings.Contains(packet, workerPrompt) {
+				t.Error("audit packet contains the worker prompt")
+			}
 			req.InvocationID = got.Envelope.InvocationID
-			if reopened := settlementDispatch(t, req); !reflect.DeepEqual(reopened, got) {
-				t.Error("restarting the coordinator changed the pending audit delivery")
+			if reopened := settlementDispatch(t, req); !reflect.DeepEqual(reopened, got) || string(hostPayload(t, reopened)) != packet {
+				t.Error("restarting the coordinator changed the pending audit delivery or packet bytes")
 			}
 			f.noAgent(t)
 		})
@@ -243,34 +275,40 @@ func Test_RUN_109_HostAuditRequiresIsolationAndInlinesCompactEvalBodies(t *testi
 }
 
 func Test_RUN_109_HostAuditRefusesEscapingLinksAndOversizedPayloads(t *testing.T) {
-	for _, input := range []string{"packages/alpha/evals/link.txt", ".fireweed/playbooks/audit.md", "oversized eval"} {
-		t.Run(input, func(t *testing.T) {
-			const limit = 48 * 1024
-			budget := 0
-			if input == "oversized eval" {
-				budget = limit
-			}
-			f := delegatedAuditFixture(t, "verdict", 2, 2, budget, "")
+	for _, mode := range []string{"strict", "trusted"} {
+		t.Run(mode+"/links", func(t *testing.T) {
+			f := delegatedAuditFixture(t, mode, 2, 2, 0, "")
 			delegatedAuditReady(t, f)
-			preparedHead := nextGit(t, f.root, "rev-parse", "HEAD")
-			if input == "oversized eval" {
-				refusedHost(t, f, delegatedVerdictRequest(f), "P01", "max_prompt_bytes")
-			} else {
-				link := filepath.Join(f.root, filepath.FromSlash(input))
+			req := delegatedAuditRequest(f, mode)
+			head := nextGit(t, f.root, "rev-parse", "HEAD")
+			for _, input := range []string{"packages/alpha/evals/link.txt", ".fireweed/playbooks/audit.md"} {
+				link := filepath.Join(f.root, input)
 				if err := os.MkdirAll(filepath.Dir(link), 0755); err != nil {
 					t.Fatal(err)
 				}
 				if err := os.Symlink(filepath.Join(f.root, disputedValue), link); err != nil {
 					t.Fatal(err)
 				}
-				refusedHost(t, f, delegatedVerdictRequest(f), "")
+				refusedHost(t, f, req, "")
 				if err := os.Remove(link); err != nil {
 					t.Fatal(err)
 				}
-				settlementDispatch(t, delegatedVerdictRequest(f))
 			}
-			if nextGit(t, f.root, "rev-parse", "HEAD") != preparedHead {
-				t.Error("refusal moved the held phase base")
+			if got := settlementDispatch(t, req); got.Envelope.Attempt != 1 || nextGit(t, f.root, "rev-parse", "HEAD") != head {
+				t.Error("link refusal spent an attempt or moved the held phase base")
+			}
+			f.noAgent(t)
+		})
+		t.Run(mode+"/oversized eval", func(t *testing.T) {
+			const limit = 48 * 1024
+			const largeEval = "packages/alpha/evals/large.txt"
+			f := delegatedAuditFixture(t, mode, 2, 2, limit, "")
+			worker := settlementDispatch(t, hostRequest(f.root))
+			nextWrite(t, f.root, largeEval, strings.Repeat("Ω", limit))
+			finishDelegatedEvals(t, f, worker, "first-evals-worker", false)
+			refusedHost(t, f, delegatedAuditRequest(f, mode), "P01", "max_prompt_bytes")
+			if _, found, err := workflow.Invocation(f.root, ""); err != nil || found {
+				t.Errorf("oversized packet reserved an invocation: found=%t error=%v", found, err)
 			}
 			f.noAgent(t)
 		})
@@ -608,11 +646,10 @@ func settleDelegatedAudit(t *testing.T, f nextFixture, mode, session, verdict st
 	if err != nil {
 		t.Fatal(err)
 	}
-	if mode == "verdict" {
-		delivery := settlementDispatch(t, delegatedVerdictRequest(f))
-		assertDelegatedAuditPayload(t, f, delivery, book, open...)
+	if mode != "command" {
+		delivery := settlementDispatch(t, delegatedAuditRequest(f, mode))
+		prompt := assertDelegatedAuditPayload(t, f, delivery, mode, book, open...)
 		if slices.Equal(open, []string{"ALP-002"}) {
-			prompt := string(hostPayload(t, delivery))
 			if !strings.Contains(prompt, nextRead(t, f.root, delegatedCorrection)) || !strings.Contains(prompt, delegatedFinding) {
 				t.Error("scoped re-audit omitted the corrected eval body or the retained finding")
 			}
@@ -646,7 +683,7 @@ func assertAuditOutcome(t *testing.T, reply settlementReply, action runner.Outco
 }
 
 func Test_RUN_113_DelegatedAuditAndReauditConvergeAfterCoordinatorRestart(t *testing.T) {
-	for _, mode := range []string{"verdict", "command"} {
+	for _, mode := range []string{"verdict", "command", "trusted"} {
 		t.Run(mode, func(t *testing.T) {
 			f := delegatedAuditFixture(t, mode, 3, 2, 0, "")
 			originalImpl := nextRead(t, f.root, disputedValue)
@@ -677,7 +714,7 @@ func Test_RUN_113_DelegatedAuditAndReauditConvergeAfterCoordinatorRestart(t *tes
 				t.Fatalf("scoped audit accepted an out-of-scope finding: %+v", outside)
 			}
 			pass := auditCompletePass
-			if mode == "verdict" {
+			if mode != "command" {
 				pass = "Checked IDs: ALP-002 ALP-003\nNo findings"
 			}
 			passed := settleDelegatedAudit(t, f, mode, "scoped-pass", pass, "ALP-002")
@@ -713,7 +750,7 @@ func Test_RUN_113_DelegatedAuditAndReauditConvergeAfterCoordinatorRestart(t *tes
 				t.Errorf("archive lost the full checked list, retained run or one accepted audit round: %q, %v", audit, err)
 			}
 			settleCalls(t, f, "evals", "evals", "impl", "impl")
-			if mode == "verdict" {
+			if mode != "command" {
 				f.noAgent(t)
 			} else {
 				roots := strings.Fields(nextRead(t, f.logDir, "audit-roots"))
@@ -727,7 +764,7 @@ func Test_RUN_113_DelegatedAuditAndReauditConvergeAfterCoordinatorRestart(t *tes
 }
 
 func Test_RUN_113_DelegatedAuditPreservesQuestionsAtReviewStops(t *testing.T) {
-	for _, mode := range []string{"verdict", "command"} {
+	for _, mode := range []string{"verdict", "command", "trusted"} {
 		for _, reason := range []string{"untestable", "round limit"} {
 			t.Run(mode+"/"+reason, func(t *testing.T) {
 				f := delegatedAuditFixture(t, mode, 3, 1, 0, "")

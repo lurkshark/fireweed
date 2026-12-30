@@ -98,6 +98,7 @@ type HostEnvelope struct {
 	RequiredModel  string
 	RequiredEffort string
 	ContextMode    string
+	AuditMode      string `json:"AuditMode,omitempty"` // strict or trusted for hosted audits only.
 	PromptBytes    int
 	Deadline       time.Time
 	// PermittedOperations names the coordinator operations for this handoff.
