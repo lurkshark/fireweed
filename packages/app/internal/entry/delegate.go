@@ -588,6 +588,9 @@ func (d delegateResult) response(status int, diagnostics []project.Diagnostic) r
 	}
 	if e := d.Envelope; e != nil {
 		fmt.Fprintf(&plain, "Delivery %s as %s, model=%q effort=%q workspace=%q\n", e.Role, e.Alias, e.RequiredModel, e.RequiredEffort, e.Workspace)
+		if e.AuditMode != "" {
+			fmt.Fprintf(&plain, "Audit mode %s\n", e.AuditMode)
+		}
 		fmt.Fprintf(&plain, "Payload path %q (%s context, %d bytes)\n", d.PayloadPath, e.ContextMode, e.PromptBytes)
 		fmt.Fprintf(&plain, "Permitted operations %s\n", strings.Join(e.PermittedOperations, ", "))
 		fmt.Fprintf(&plain, "Host declared fresh_history=%t cancellation=%t models=%q efforts=%q workspace_confined=%t tools_disabled=%t filesystem_disabled=%t\n",

@@ -820,9 +820,11 @@ severity.
 ### APP-195
 delegate request MUST accept host capabilities for a held change and
 return the envelope and local payload path without printing prompt bytes
-as content. delegate status MUST recover the current ID, phase, remaining
-allowance and next action without dispatch or mutation, including after
-a lost final response.
+as content. It MUST report strict or trusted for hosted audits only,
+in plain output and data.envelope.AuditMode separately from declared
+capabilities and Fireweed checks. delegate status MUST recover the current
+ID, phase, remaining allowance and next action without dispatch or mutation,
+including after a lost final response.
 
 ### APP-196
 delegate complete MUST correlate the reported session and outcome with
