@@ -17,9 +17,17 @@ import (
 
 const auditRepairFailure = "explanation repair must preserve every finding's ID, exact quote, order and untestable flag"
 
-const hostAuditReplyInstructions = "\n# Verdict reply instructions\n" +
-	"Return only the Markdown Audit section as your reply. Start with the heading `## Audit`. " +
-	"These reply instructions take precedence over any file-edit directions in the playbook. Review the supplied eval bodies.\n"
+func hostAuditInstructions(mode string) string {
+	const common = "\n# Hosted audit instructions\n" +
+		"These instructions override all conflicting playbook directions.\n" +
+		"Return only the Markdown Audit section as your reply. Start with the heading `## Audit`.\n" +
+		"Review only the supplied material. Do not edit anything.\n"
+	if mode == trustedAuditMode {
+		return common + "You may read the designated packet at its supplied path only when needed to receive the packet.\n" +
+			"Do not use other tools or access any other files or directories.\n"
+	}
+	return common + "Do not use tools or access the filesystem.\n"
+}
 
 func auditRetry(repo gitstore.Repository, state workflow.State, retry workflow.InvocationRecord) (string, *contracts.MissingAuditExplanationError, error) {
 	if retry.Outcome == nil || retry.Outcome.Failure == nil {

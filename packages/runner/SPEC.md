@@ -526,18 +526,21 @@ CancelHost MUST invalidate outstanding delivery without clearing spent
 attempts or reporting remote process termination as verified.
 
 ### RUN-109
-Hosted audit MUST require fresh history and enforced absence of tools
-and filesystem access before delivery. Its self-contained payload MUST
-include only the change, projected target spec, target evals, selected audit
-playbook with pass and reconsideration scopes, and reply instructions. It
-MUST refuse escaping links or an oversized payload before dispatch.
+For strict and trusted audits the self-contained packet MUST contain
+the change, projected target spec, full target evals, selected audit
+playbook with pass and reconsideration scopes, and reply instructions
+including any RUN-110 retry feedback. RequestHost MUST exclude all other
+inputs including worker context and leave the envelope's Workspace empty.
+It MUST refuse escaping links or an oversized packet before dispatch.
 
 ### RUN-110
-Reply instructions MUST tell the auditor to return the Audit section as its
-reply, taking precedence over embedded or custom playbook text that asks for
-a file edit. On a retry they MUST include the latest audit submission failure
-and, for missing explanations, the finding identities and example required by
-RUN-083. They MUST NOT include worker context.
+Hosted instructions MUST require only a Markdown Audit section in reply
+and override conflicting playbook directions. Trusted instructions MUST
+restrict review to supplied material, permit reading the designated packet
+at its supplied path only when needed for delivery, and forbid all edits
+and other tool or filesystem access. Retries MUST include the latest
+submission failure and, for missing explanations, the finding identities
+and example required by RUN-083.
 
 ### RUN-111
 CompleteHost MUST accept only a single Audit section for the outstanding
@@ -552,10 +555,11 @@ return its bounded outcome without running implementation. An unavailable
 mode MUST stop without substitution.
 
 ### RUN-113
-Both audit modes MUST enforce the existing findings scope, audit rounds
-and independent audit and impl allowances after restart. A return to evals MUST
-deliver prior findings to a fresh worker. An untestable clause or excess
-round MUST preserve Questions and stop at the ordinary review block.
+Command, strict and trusted audits MUST enforce the existing findings
+scope, audit rounds and independent audit and impl allowances after
+restart. A return to evals MUST deliver prior findings to a fresh worker.
+An untestable clause or excess round MUST preserve Questions and stop at
+the ordinary review block.
 
 ### RUN-114
 When a verification failure leaves the phase with no attempts, CompleteHost
@@ -568,6 +572,21 @@ RequestHost or RunCommandAudit MUST finish it without dispatching.
 After that block, HostStatus and exact redelivery to CompleteHost MUST report
 the blocked action, the same attempt reference and the original failure. They
 MUST NOT save another attempt, block again or repeat verification.
+
+### RUN-116
+For each hosted audit RequestHost MUST require FreshHistory for an
+independent session and support for any required auditor model and effort.
+It MUST require both ToolsDisabled and FilesystemDisabled for AuditToolFree
+and accept every combination for AuditTrusted. Missing required support
+MUST yield P01 identifying the requirement and remedy without reservation,
+delivery or fallback.
+
+### RUN-117
+On initial delivery and recovery, RequestHost MUST set AuditMode from
+the held approved snapshot, reporting strict for AuditToolFree, trusted
+for AuditTrusted and an empty string for workers. It MUST preserve the
+request's capability declarations, including false flags, separately from
+Fireweed checks. It MUST NOT report isolation as verified.
 
 ## Decisions
 
