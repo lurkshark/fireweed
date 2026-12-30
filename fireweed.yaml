@@ -34,6 +34,9 @@ worker_writable:
     - go.sum
 agent:
     default: codex-gpt-6-2-sol-high
+    host:
+        worker: {model: gpt-6.2-sol, effort: high}
+        audit: {model: gpt-6.3-astra, effort: high, mode: trusted}
     commands:
         codex-gpt-6-2-sol-high: >-
             codex exec --ephemeral --ignore-user-config -m gpt-6.2-sol
