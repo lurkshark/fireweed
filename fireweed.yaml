@@ -1,4 +1,4 @@
-fireweed: '>=0.3, <0.4'
+fireweed: '>=0.4, <0.5'
 version: 1
 remote: origin
 modules:
