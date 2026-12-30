@@ -1,10 +1,12 @@
 ---
 already_satisfied:
-    - new:worker-mode-scope
+    - APP-208
 bases:
     APP-074: 7618dbe5
     APP-080: cfa770bf
 module: app
+phase: audit
+run: 20261230T081801-350b3f279310218a2815d43c
 ---
 
 ## Motivation
@@ -28,54 +30,54 @@ not grant approval, supply capabilities or change any project setting.
 
 ## Added
 
-### new:worker-mode-selection
+### APP-201
 For worker-mode, next and run the CLI MUST select command when
 FIREWEED_WORKER_MODE is absent and otherwise accept only the exact
 values command and delegate. It MUST resolve the selection on each
 invocation independently of available executables, host identity and
 the presence of hosted roles.
 
-### new:worker-mode-invalid
+### APP-202
 If FIREWEED_WORKER_MODE is set to anything except command or delegate,
 including an empty string, worker-mode, next and run MUST return exit 2
 and C01 naming the variable and both valid choices without echoing the
 supplied value. They MUST leave the checkout and claims untouched and
 run no hooks or agents.
 
-### new:worker-mode-report
+### APP-203
 worker-mode MUST report mode, source (default when unset, environment
 otherwise) and audit in plain text and as the same named string fields
 in schema-1 JSON data. Success MUST return exit 0 with no diagnostics.
 The query MUST leave files, index and refs unchanged and run no hooks
 or agents.
 
-### new:worker-mode-config
+### APP-204
 worker-mode MUST use the nearest project configuration, substituting
 the approved snapshot while this worktree owns a change even if the
 live configuration is missing or malformed. It MUST check compatibility
 of the selected configuration and return exit 2 with corrective C01
 for an incompatible version or missing project.
 
-### new:worker-mode-audit
+### APP-205
 In command mode worker-mode MUST report audit as command when enabled
 and disabled otherwise, without requiring hosted roles. In delegate mode
 it MUST report the delivery selected by project.ResolveHostPolicy as
 disabled, command, strict for tool-free delivery, or trusted for
 explicitly trusted delivery.
 
-### new:worker-mode-unavailable
+### APP-206
 When delegate is selected but delegation is disabled, worker-mode MUST
 return exit 2 with C01 identifying the missing hosted worker setting.
 For invalid host policy it MUST preserve the C01 setting diagnostic.
 It MUST NOT fall back to command on either failure.
 
-### new:worker-mode-errors
+### APP-207
 worker-mode MUST reject extra arguments, unknown options and repeated
 `--json` with corrective U01 and exit 2. JSON output for worker-mode
 and mode-related next or run refusals MUST use schema 1 with empty
 stderr. Failures MUST carry null data and code/message diagnostics.
 
-### new:worker-mode-scope
+### APP-208
 Explicit delegate operations MUST remain usable under their existing
 approval, policy and capability checks even with command selected or
 an invalid FIREWEED_WORKER_MODE. The variable MUST NOT change manual
@@ -144,3 +146,12 @@ success tests passing. The scope item is already satisfied because the
 existing explicit operations ignore this variable. Test that separately
 from new refusals so it stays green. Keep failures off unchanged IDs
 under FLOW-183.
+
+Against the previous CLI, the query returned unknown command, and
+next and run reached a bounded fake agent even in delegate mode. The
+explicit delegation and command-only scope cases passed. The missing
+selection, query and admission checks belong in packages/app/internal/entry.
+## Provenance
+
+- evals 2026-12-30T08:26:35.506552781Z agent=manual fireweed=0.3.1 playbook=5e05bacdae954379b468564c11429c5532016e26a7afbcd418f9bdb9441e151c tests=589 failing=13 passing=576
+
