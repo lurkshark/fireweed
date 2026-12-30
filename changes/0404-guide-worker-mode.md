@@ -1,0 +1,82 @@
+---
+module: assets
+---
+
+## Motivation
+
+I keep my agent CLIs signed in locally and want Codex Cloud to use its
+own subagents. A coordinator reading the same checkout in either place
+needs to know which workflow to use and whether an audit will still
+need a CLI login.
+
+## Interface
+
+Extend Help and CommandHelp. Add a worker-mode page and link it from
+next, run and delegate. Keep the full host protocol in delegate help.
+
+## Added
+
+### new:worker-mode-help
+Help MUST list worker-mode as a read command. CommandHelp for worker-mode
+MUST show `fireweed worker-mode --json` and explain mode, source and
+audit. It MUST show how to leave FIREWEED_WORKER_MODE unset locally for
+command workers and set it to delegate in Codex Cloud without editing
+the project configuration.
+
+### new:worker-mode-values
+The worker-mode page MUST document the exact values command and delegate,
+rejection of empty or unknown values, and the absence of automatic
+environment detection. It MUST show a one-invocation command override
+and explain that explicit delegate operations remain available in
+either mode.
+
+### new:worker-mode-coordination
+The worker-mode page MUST direct coordinators to check the mode before
+claiming work, use next or run in command mode and follow
+`fireweed help delegate` in delegate mode. It MUST explain that the host
+launches fresh sessions and that an existing delivery requires delegate
+status before resuming. It MUST direct coordinators to stop on an
+unavailable mode instead of switching automatically.
+
+### new:worker-mode-audit-help
+The worker-mode page MUST explain that delegation requires a hosted worker
+mapping and leaves the project's audit policy intact. It MUST distinguish
+disabled audit, command audit requiring a usable CLI, strict isolation
+and explicitly trusted delivery. It MUST distinguish a configuration
+report from a check of host capabilities.
+
+### new:worker-mode-navigation
+The next and run pages MUST each explain that FIREWEED_WORKER_MODE=delegate
+stops command execution and point to fireweed worker-mode and fireweed
+help delegate. The delegate page MUST show how to select delegation with
+FIREWEED_WORKER_MODE and inspect it with fireweed worker-mode.
+
+## Modified
+
+## Removed
+
+## Decisions
+
+## Notes
+
+Use the agent.host.worker example already shown in delegate help. Explain why
+an enabled audit with no agent.host.audit still needs the configured
+command auditor. Setting the environment variable never opts a project
+into trusted audit. Keep the existing recovery and command-only guidance.
+
+An example coordinator instruction for a project or Cloud environment
+could read as follows.
+
+> Before starting approved queue work, run `fireweed worker-mode --json`.
+> Stop on an error. For command use `fireweed next` or `fireweed run`.
+> For delegate follow `fireweed help delegate`. Start an approved change
+> only once and use `fireweed delegate status <change> --json` to resume.
+
+Show `FIREWEED_WORKER_MODE=command fireweed next` for an intentional
+one-off command invocation, for example a reviewed correction that
+requires next. Keep AGENTS.md generation and doctor checks unchanged.
+
+Exercise the public help strings. Check the argument and example
+coverage of the new page under the usual command help conventions.
+Use focused assertions for the new requirements so existing help
+tests stay green before implementation.
