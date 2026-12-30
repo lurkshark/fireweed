@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lurkshark/fireweed/packages/contracts"
+	"github.com/lurkshark/fireweed/packages/project"
 	"github.com/lurkshark/fireweed/packages/runner"
 	"github.com/lurkshark/fireweed/packages/workflow"
 )
@@ -117,7 +118,7 @@ func runHostSettlementProcess(t *testing.T) {
 		reply.Error = err.Error()
 		reply.Code, reply.Subject, _ = contracts.ErrorCode(err)
 	}
-	if call.PauseReply != "" && reply.Error == "" {
+	if call.PauseReply != "" {
 		nextWrite(t, call.PauseReply, "reply-ready", "")
 		<-ctx.Done()
 	}
@@ -409,37 +410,152 @@ func Test_RUN_105_HostExhaustionAfterAuditReturnBlocksAndRecoverReopensDispatch(
 	f.noAgent(t)
 }
 
-func Test_RUN_105_HostFinalVerificationFailureSavesTheAttempt(t *testing.T) {
+func Test_RUN_114_RUN_115_HostFinalVerificationFailureSavesTheAttempt(t *testing.T) {
 	f, _ := settlementFixture(t, 1, "2m")
 	held := settlementImpl(t, f)
 	req := hostRequest(f.root)
 	delivery := requireHost(t, req)
 	const candidate = "package internal\nfunc Value() string { return \"wrong\" }\n"
 	nextWrite(t, f.root, disputedValue, candidate)
-	failed := submitHost(t, hostCompletion(delivery, "final-implementation-attempt", runner.OutcomeSuccess))
-	if failed.Code != "E01" || failed.Subject != "ALP-002" || failed.Result.AttemptsRemaining != 0 ||
-		failed.Result.Outcome == nil || failed.Result.Outcome.Kind != runner.OutcomeVerificationFailure {
-		t.Fatalf("last verification failure did not retain its cause and allowance: %+v", failed)
+	completion := hostCompletion(delivery, "final-implementation-attempt", runner.OutcomeSuccess)
+	failed := submitHost(t, completion)
+	assertHostExhaustion(t, failed, delivery.Envelope.InvocationID, "E01", "ALP-002", settleCase, true)
+	if failed.Result.Outcome != nil {
+		assertHostVerification(t, f, *failed.Result.Outcome)
 	}
-	assertHostVerification(t, f, *failed.Result.Outcome)
-	ref := failed.Result.Outcome.SavedRef
-	if ref == "" {
+	assertHostPromptPathClosed(t, delivery)
+	// Exercise status and replay on a blocked change even when the baseline
+	// still needs a separate request to publish the block.
+	if nextGit(t, f.root, "rev-parse", "HEAD") == held.Head {
+		t.Error("CompleteHost returned before publishing the block")
 		blocked := settlementInProcess(t, settlementCall{Request: &req})
 		if blocked.Delivery.Envelope.InvocationID != "" || blocked.Delivery.PayloadPath != "" {
 			t.Fatal("exhaustion dispatched another worker")
 		}
-		ref = assertSavedBlock(t, f.root, "next", nextChange, held.Head, fmt.Errorf("%s", blocked.Error))
-	} else {
-		if failed.Result.NextAction != runner.ActionBlocked || failed.Result.Outcome.ClaimOID != "" {
-			t.Errorf("saved attempt did not block and release the claim: %+v", failed.Result)
-		}
-		assertSavedBlock(t, f.root, "next", nextChange, held.Head, fmt.Errorf("%s", failed.Error))
 	}
-	if ref != "" && nextGit(t, f.root, "show", ref+":"+disputedValue) != strings.TrimSpace(candidate) {
+	assertBlockCommit(t, f.root, "next", nextChange, held.Head)
+	if nextGit(t, f.root, "show", finalHostAttempt+":"+disputedValue) != strings.TrimSpace(candidate) {
 		t.Error("saved attempt lost the failed worker's implementation")
+	}
+	assertHostExhaustionReplay(t, f, hostLookup(delivery), &completion, "E01", "ALP-002", settleCase)
+
+	recovered, err := workflow.Recover(context.Background(), workflow.RecoverRequest{
+		Root: f.root, Change: nextChange, Attempt: 1, Reason: "Correct the failed implementation",
+	})
+	if err != nil || recovered.Run != held.Run || recovered.Phase != "impl" || nextRead(t, f.root, disputedValue) != candidate {
+		t.Fatalf("recover failed worker attempt: phase=%q run=%q error=%v", recovered.Phase, recovered.Run, err)
+	}
+	if fresh := settlementDispatch(t, req); fresh.Envelope.InvocationID == delivery.Envelope.InvocationID ||
+		fresh.Envelope.Run != held.Run || fresh.Envelope.Phase != "impl" {
+		t.Errorf("recovery did not dispatch a fresh worker in the same run and phase: %+v", fresh.Envelope)
 	}
 	settleCalls(t, f, "evals", "impl")
 	f.noAgent(t)
+}
+
+func Test_RUN_114_HostRequestFinishesAnInterruptedFinalBlock(t *testing.T) {
+	f, held := settlementFixture(t, 1, "2m")
+	request := hostRequest(f.root)
+	delivery := settlementDispatch(t, request)
+	completion := hostCompletion(delivery, "interrupted-final-evals", runner.OutcomeSuccess)
+	// A passing new eval supplies no fail-first evidence. Keep permitted work
+	// in the checkout so we can check what the restarted coordinator saves.
+	const candidate = "package evals\n// Incomplete assertion\n"
+	nextWrite(t, f.root, hostWork, candidate)
+	interruptFinalHostBlock(t, f, held, settlementCall{Completion: &completion})
+	if record := hostReservation(t, f.root, delivery.Envelope.InvocationID); record.Status != workflow.InvocationConsumed ||
+		record.Outcome == nil || record.Outcome.Disposition != workflow.InvocationVerificationFailed {
+		t.Fatalf("fixture did not interrupt after recording verification failure: status=%q outcome=%+v", record.Status, record.Outcome)
+	}
+	settleCalls(t, f, "evals")
+
+	resumed := settlementInProcess(t, settlementCall{Request: &request})
+	if resumed.Delivery.Envelope.InvocationID != "" || resumed.Delivery.PayloadPath != "" ||
+		resumed.Code != "P2-01" || resumed.Subject != "ALP-002" || !strings.Contains(resumed.Error, "no fail-first case for ALP-002") {
+		t.Fatalf("request did not finish the interrupted block with the original cause and no dispatch: %+v", resumed)
+	}
+	assertSavedBlock(t, f.root, "next", nextChange, held.Head, fmt.Errorf("%s", resumed.Error))
+	if nextGit(t, f.root, "show", finalHostAttempt+":"+hostWork) != strings.TrimSpace(candidate) {
+		t.Error("resumed block lost the failed worker's eval work")
+	}
+	settleCalls(t, f, "evals")
+	f.noAgent(t)
+}
+
+const finalHostAttempt = "refs/fireweed/attempts/next/1"
+
+func interruptFinalHostBlock(t *testing.T, f nextFixture, held workflow.State, call settlementCall) {
+	t.Helper()
+	// Git's ref lock prevents publication of the saved attempt and block.
+	// The subprocess can finish verification before it loses its reply.
+	lock := nextGit(t, f.root, "rev-parse", "--git-path", finalHostAttempt+".lock")
+	if !filepath.IsAbs(lock) {
+		lock = filepath.Join(f.root, lock)
+	}
+	nextWrite(t, filepath.Dir(lock), filepath.Base(lock), "")
+	t.Cleanup(func() { _ = os.Remove(lock) })
+	call.PauseReply = f.logDir
+	child := settlementCommand(t, call)
+	if err := child.Start(); err != nil {
+		t.Fatal(err)
+	}
+	finished := make(chan error, 1)
+	go func() { finished <- child.Wait() }()
+	t.Cleanup(func() { _ = child.Process.Kill() })
+	waitForSettlementMarker(t, f, finished, "reply-ready")
+	if err := child.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	<-finished
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	current, err := workflow.Current(f.root, nextChange)
+	if err != nil || current.Phase != held.Phase || current.Run != held.Run || current.Head != held.Head ||
+		current.ClaimOID != held.ClaimOID || !slices.Equal(current.Change.Added, held.Change.Added) {
+		t.Fatalf("interrupted block changed held state: phase=%q run=%q HEAD=%q claim=%q error=%v",
+			current.Phase, current.Run, current.Head, current.ClaimOID, err)
+	}
+	if refs := nextGit(t, f.root, "for-each-ref", "--format=%(refname)", "refs/fireweed/attempts/next/"); refs != "" {
+		t.Fatalf("interrupted fixture already published attempt refs %q", refs)
+	}
+}
+
+func assertHostExhaustion(t *testing.T, reply settlementReply, id, code, subject, cause string, requireError bool) {
+	t.Helper()
+	result, outcome := reply.Result, reply.Result.Outcome
+	if id == "" || result.InvocationID != id || result.Status != workflow.InvocationConsumed || result.AttemptsRemaining != 0 ||
+		result.NextAction != runner.ActionBlocked || outcome == nil || outcome.Action != runner.ActionBlocked ||
+		outcome.Kind != runner.OutcomeVerificationFailure || outcome.ClaimOID != "" || outcome.SavedRef != finalHostAttempt {
+		t.Errorf("exhausted settlement = %+v, outcome=%+v, want blocked verification failure with saved ref %s and released claim", result, outcome, finalHostAttempt)
+	}
+	if requireError || reply.Error != "" {
+		if reply.Code != code || reply.Subject != subject || !strings.Contains(reply.Error, cause) {
+			t.Errorf("block lost the original %s failure for %s containing %q: %+v", code, subject, cause, reply)
+		}
+	} else if !slices.ContainsFunc(result.Diagnostics, func(d project.Diagnostic) bool {
+		return d.Code == code && d.Path == subject && strings.Contains(d.Message, cause) && !d.Warning
+	}) {
+		t.Errorf("status lost the original %s failure for %s containing %q: %+v", code, subject, cause, result.Diagnostics)
+	}
+}
+
+func assertHostExhaustionReplay(t *testing.T, f nextFixture, lookup *runner.HostInvocationRequest, completion *runner.CompleteHostRequest, code, subject, cause string) {
+	t.Helper()
+	head := nextGit(t, f.root, "rev-parse", "HEAD")
+	refs := nextGit(t, f.root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/fireweed/attempts/next/")
+	if lines := strings.Fields(refs); len(lines) != 2 || lines[0] != finalHostAttempt {
+		t.Errorf("saved attempt refs = %q, want exactly %s", refs, finalHostAttempt)
+	}
+	status := settlementInProcess(t, settlementCall{Invocation: lookup})
+	assertHostExhaustion(t, status, lookup.InvocationID, code, subject, cause, false)
+	if completion != nil {
+		assertHostExhaustion(t, submitHost(t, *completion), lookup.InvocationID, code, subject, cause, true)
+	}
+	if nextGit(t, f.root, "rev-parse", "HEAD") != head ||
+		nextGit(t, f.root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/fireweed/attempts/next/") != refs {
+		t.Error("status or exact redelivery moved HEAD or changed the saved attempts")
+	}
 }
 
 func Test_RUN_104_HostSuccessHonorsOwnerBlockAndChallenge(t *testing.T) {

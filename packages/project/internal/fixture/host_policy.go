@@ -2,11 +2,15 @@ package fixture
 
 import (
 	"errors"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/lurkshark/fireweed/packages/project/internal/source"
 	"github.com/lurkshark/fireweed/packages/project/model"
 )
+
+const hostedAuditSetting = "agent.host.audit"
 
 func ResolveHostPolicy(config map[string]any) (model.HostPolicy, error) {
 	agent, _ := config["agent"].(map[string]any)
@@ -18,12 +22,13 @@ func ResolveHostPolicy(config map[string]any) (model.HostPolicy, error) {
 	if !ok {
 		return model.HostPolicy{}, hostSettingError("agent.host", "must be a mapping")
 	}
-	for field := range host {
+	for _, field := range slices.Sorted(maps.Keys(host)) {
 		if field != "worker" && field != "audit" {
-			return model.HostPolicy{}, hostSettingError("agent.host", "supports only worker and audit")
+			return model.HostPolicy{}, hostSettingError("agent.host."+field, "is an unknown setting")
 		}
 	}
-	worker, err := parseHostRole(host["worker"], "agent.host.worker")
+	workerFields, _ := host["worker"].(map[string]any)
+	worker, err := parseHostRole(workerFields, "agent.host.worker")
 	if err != nil {
 		return model.HostPolicy{}, err
 	}
@@ -33,9 +38,15 @@ func ResolveHostPolicy(config map[string]any) (model.HostPolicy, error) {
 	}
 
 	var auditor model.HostRole
+	delivery := model.AuditCommand
 	rawAuditRole, hostedAudit := host["audit"]
 	if hostedAudit {
-		auditor, err = parseHostRole(rawAuditRole, "agent.host.audit")
+		auditFields, _ := rawAuditRole.(map[string]any)
+		auditor, err = parseHostRole(auditFields, hostedAuditSetting)
+		if err != nil {
+			return model.HostPolicy{}, err
+		}
+		delivery, err = hostedAuditDelivery(auditFields)
 		if err != nil {
 			return model.HostPolicy{}, err
 		}
@@ -47,7 +58,7 @@ func ResolveHostPolicy(config map[string]any) (model.HostPolicy, error) {
 	policy := model.HostPolicy{Enabled: true, Worker: worker, AuditDelivery: model.AuditDisabled}
 	if enabled, ok := audit["enabled"].(bool); ok && !enabled {
 		if hostedAudit {
-			return model.HostPolicy{}, hostSettingError("agent.host.audit", "requires enabled audit")
+			return model.HostPolicy{}, hostSettingError(hostedAuditSetting, "requires enabled audit")
 		}
 		return policy, nil
 	}
@@ -56,27 +67,54 @@ func ResolveHostPolicy(config map[string]any) (model.HostPolicy, error) {
 	if err != nil {
 		return model.HostPolicy{}, err
 	}
-	policy.Auditor = auditor
-	policy.AuditDelivery = model.AuditCommand
-	if hostedAudit {
-		if auditor.Alias == worker.Alias {
-			return model.HostPolicy{}, hostSettingError("audit.agent", "must differ from agent.default for hosted audit")
-		}
-		policy.AuditDelivery = model.AuditToolFree
+	if hostedAudit && auditor.Alias == worker.Alias {
+		return model.HostPolicy{}, hostSettingError("audit.agent", "must differ from agent.default for hosted audit")
 	}
+	policy.Auditor = auditor
+	policy.AuditDelivery = delivery
 	return policy, nil
 }
 
-func parseHostRole(raw any, setting string) (model.HostRole, error) {
+func hostedAuditDelivery(fields map[string]any) (model.AuditDelivery, error) {
+	raw, present := fields["mode"]
+	if !present {
+		return model.AuditToolFree, nil
+	}
+	switch raw {
+	case "strict":
+		return model.AuditToolFree, nil
+	case "trusted":
+		return model.AuditTrusted, nil
+	default:
+		return "", hostSettingError(hostedAuditSetting+".mode", "must be strict or trusted")
+	}
+}
+
+func checkHostedAuditMode(config map[string]any) error {
+	agent, _ := config["agent"].(map[string]any)
+	host, _ := agent["host"].(map[string]any)
+	audit, _ := host["audit"].(map[string]any)
+	if _, err := hostedAuditDelivery(audit); err != nil {
+		return source.Failure("C01", configPath, err)
+	}
+	return nil
+}
+
+func parseHostRole(fields map[string]any, setting string) (model.HostRole, error) {
 	var role model.HostRole
-	fields, ok := raw.(map[string]any)
-	if !ok || fields == nil {
+	if fields == nil {
 		return role, hostSettingError(setting, "must be a mapping")
 	}
-	for field := range fields {
-		if field != "model" && field != "effort" {
-			return role, hostSettingError(setting, "supports only model and effort")
+	for _, field := range slices.Sorted(maps.Keys(fields)) {
+		switch field {
+		case "model", "effort":
+			continue
+		case "mode":
+			if setting == hostedAuditSetting {
+				continue
+			}
 		}
+		return role, hostSettingError(setting+"."+field, "is an unknown setting")
 	}
 	for _, field := range []struct {
 		key   string

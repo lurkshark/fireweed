@@ -1,5 +1,7 @@
 ---
 module: assets
+phase: applied
+run: 20261229T002217-4fc75956f1aa93cb80ee708d
 ---
 
 ## Motivation
@@ -15,20 +17,20 @@ recovery guidance.
 
 ## Added
 
-### new:delegate-json-examples
+### AST-103
 CommandHelp for delegate MUST show complete JSON objects for a request, a
 worker completion and a successful audit completion. Together they MUST use
 the exact fields fresh_history, cancellation, models, efforts,
 workspace_confined, tools_disabled, filesystem_disabled,
 stopped_invocation_id, session, role, model, effort, outcome and audit.
 
-### new:delegate-json-rules
+### AST-104
 The guide MUST state which fields are required and when to send
 stopped_invocation_id and audit. It MUST list the accepted roles worker and
 audit, and the outcomes success, launch_failure, exit_failure, canceled,
 timeout and usage_limit. It MUST say that other fields are rejected.
 
-### new:delegate-limits
+### AST-105
 The guide MUST tell coordinators to submit a completion before the invocation
 deadline and explain that verification can continue after it. It MUST explain
 that a failed verification on the last attempt saves the work and blocks the
@@ -75,3 +77,22 @@ examples.
 
 Parse the examples as JSON in the evals. Before finishing, pass each example
 to the built CLI to confirm that it accepts the fields.
+
+In the evals phase, the focused delegate test run passed AST-098 through
+AST-100 and failed AST-103 through AST-105 against the current help page.
+A fresh CLI build accepted the request and both completion objects above at
+input validation and reached project discovery in an empty directory. Adding
+an unknown field to each object produced U01.
+
+`fireweed verify document-delegate-json` stopped at the existing AST-053
+TypeScript recipe baseline failure. A direct run reproduced Node reporting
+`EPERM` for `spawnSync` in the fixture.
+## Provenance
+
+- evals 2026-12-29T00:26:36.760727265Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=213 failing=3 passing=210
+- audit 2026-12-29T00:26:53.24631628Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
+- impl 2026-12-29T00:57:13.905651718Z agent=codex fireweed=0.3.1 playbook=207a5c2f00b27912675d61410b96197c1266336521f13d85cf071b47c901ffad tests=2258 failing=0 passing=2258
+
+## Audit
+
+No findings; checked AST-103, AST-104, AST-105

@@ -826,6 +826,12 @@ allowance exactly once. Invocation and the next reservation MUST reflect
 the restored allowance across restart without restoring previously spent
 attempts. A retry MUST use a fresh ID.
 
+### FLOW-185
+FinishInvocation MUST apply the invocation deadline when it admits a
+submission. After admitting a success it MUST continue verification and the
+phase transition past that deadline, passing the reserved timeout to Done.
+It MUST NOT record a verification failure because the deadline passed.
+
 ## Decisions
 
 [0012-manual-lifecycle] Provenance lines begin `- <phase>` and use `playbook=<full SHA-256>` plus `tests=N failing=N passing=N` for the reports verified by that Done call.
@@ -858,3 +864,5 @@ module: module, seconds, cases per spec (`ID: count`), eval lines, disposable li
 - expose-budget-observations: For B03 with positive eval lines and zero disposable lines, the observed
 value is null, both line counts are recorded, and the budget is exceeded.
 When both line counts are zero, the observed ratio is zero.
+
+- verify-admitted-deliveries: @spec(FLOW-185) The invocation deadline limits the host session. Verification keeps the hook timeouts that Done already applies, so an admitted result needs no second deadline.

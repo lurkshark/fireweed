@@ -16,6 +16,7 @@ import (
 // prompts across claims and runs in the same checkout.
 type hostDeliveryState struct {
 	Command     *commandAuditOutcome
+	Exhaustion  *hostExhaustion `json:",omitempty"`
 	ID          string
 	PhaseBase   string
 	Closed      bool

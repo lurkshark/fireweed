@@ -19,6 +19,9 @@ func requireHostPolicy(t *testing.T, config map[string]any, want project.HostPol
 }
 
 func Test_PRJ_103_HostPolicyKeepsOrdinaryCommandSelection(t *testing.T) {
+	if project.AuditTrusted != "trusted" {
+		t.Errorf("AuditTrusted = %q; want trusted", project.AuditTrusted)
+	}
 	t.Run("no_agent_configuration", func(t *testing.T) {
 		policy, err := project.ResolveHostPolicy(nil)
 		if err != nil || policy.Enabled {
@@ -32,6 +35,9 @@ func Test_PRJ_103_HostPolicyKeepsOrdinaryCommandSelection(t *testing.T) {
 			t.Errorf("ResolveHostPolicy without agent.host = (%+v, %v); want disabled", policy, err)
 		}
 		requireAgentCommand(t, config, "audit", "", workerShellTemplate, true)
+		requireAgentProfile(t, config, "audit", "", project.AgentProfile{
+			Alias: "standard", Command: workerShellTemplate, UsesWorkerDefault: true, Transport: project.PromptInline,
+		})
 	})
 
 	root := fixture(t)
@@ -44,7 +50,9 @@ func Test_PRJ_103_HostPolicyKeepsOrdinaryCommandSelection(t *testing.T) {
 		delivery   project.AuditDelivery
 	}{
 		{"command_audit", "{worker: {}}", project.AuditCommand},
-		{"tool_free_audit", "{audit: {}, worker: {}}", project.AuditToolFree},
+		{"omitted_mode", "{audit: {}, worker: {}}", project.AuditToolFree},
+		{"strict_mode", "{worker: {}, audit: {mode: strict}}", project.AuditToolFree},
+		{"trusted_mode", "{audit: {mode: trusted}, worker: {}}", project.AuditTrusted},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			put(t, root, "fireweed.yaml", fixtureConfig+fmt.Sprintf(`
@@ -65,6 +73,8 @@ audit: {enabled: true, agent: critic}
 				Enabled: true, Worker: project.HostRole{Alias: "writer"},
 				Auditor: project.HostRole{Alias: "critic"}, AuditDelivery: tc.delivery,
 			})
+			requireAgentCommand(t, config, "worker", "", writer, false)
+			requireAgentCommand(t, config, "audit", "", auditor, false)
 			requireAgentProfile(t, config, "worker", "", project.AgentProfile{
 				Alias: "writer", Command: writer, Transport: project.PromptFile,
 			})
@@ -83,10 +93,24 @@ func hostPolicyConfig() map[string]any {
 }
 
 func Test_PRJ_104_HostPolicyReturnsRequiredSelectionsPerRole(t *testing.T) {
-	config := hostPolicyConfig()
+	root := fixture(t)
+	put(t, root, "fireweed.yaml", fixtureConfig+`
+agent:
+  default: standard
+  commands: {standard: "worker {prompt}", reviewer: "review {prompt}"}
+  host:
+    worker: {model: host-model, effort: worker-effort}
+    audit: {effort: auditor-effort, model: host-model}
+audit: {agent: reviewer}
+`)
+	snapshot, err := project.Load(root)
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	config := snapshot.Config
 	host := config["agent"].(map[string]any)["host"].(map[string]any)
-	host["worker"] = map[string]any{"model": "host-model", "effort": "worker-effort"}
-	host["audit"] = map[string]any{"effort": "auditor-effort", "model": "host-model"}
+	worker := host["worker"].(map[string]any)
+	auditor := host["audit"].(map[string]any)
 	want := project.HostPolicy{
 		Enabled:       true,
 		Worker:        project.HostRole{Alias: "standard", Model: "host-model", Effort: "worker-effort"},
@@ -95,14 +119,62 @@ func Test_PRJ_104_HostPolicyReturnsRequiredSelectionsPerRole(t *testing.T) {
 	}
 	requireHostPolicy(t, config, want)
 
-	delete(host["worker"].(map[string]any), "effort")
-	delete(host["audit"].(map[string]any), "model")
+	auditor["mode"] = "strict"
+	requireHostPolicy(t, config, want)
+	auditor["mode"] = "trusted"
+	want.AuditDelivery = project.AuditTrusted
+	requireHostPolicy(t, config, want)
+
+	delete(worker, "effort")
+	delete(auditor, "model")
 	want.Worker.Effort = ""
 	want.Auditor.Model = ""
 	requireHostPolicy(t, config, want)
 }
 
-const hostPrivateValue = "synthetic-host-value-9475"
+const (
+	hostPrivateValue       = "synthetic-host-value-9475"
+	hostedAuditModeSetting = "agent.host.audit.mode"
+)
+
+var invalidHostedAuditModes = []struct {
+	name, yaml string
+	private    string
+}{
+	{name: "null", yaml: "null"},
+	{name: "empty", yaml: `""`, private: `""`},
+	{name: "boolean", yaml: "true"},
+	{name: "collection", yaml: "[" + hostPrivateValue + "]", private: hostPrivateValue},
+	{name: "command", yaml: "command", private: `"command"`},
+	{name: "wrong_case", yaml: "tRuStEd", private: "tRuStEd"},
+	{name: "surrounding_spaces", yaml: `" trusted "`, private: `" trusted "`},
+	{name: "unknown", yaml: hostPrivateValue, private: hostPrivateValue},
+}
+
+func Test_PRJ_104_HostPolicyRejectsInvalidAuditModes(t *testing.T) {
+	for _, tc := range invalidHostedAuditModes {
+		doc, err := contracts.ParseDocument("---\nmode: " + tc.yaml + "\n---\n")
+		if err != nil {
+			t.Fatalf("decode %s fixture: %v", tc.name, err)
+		}
+		config := hostPolicyConfig()
+		host := config["agent"].(map[string]any)["host"].(map[string]any)
+		host["audit"] = doc.Frontmatter
+		_, err = project.ResolveHostPolicy(config)
+		code, subject, ok := contracts.ErrorCode(err)
+		if !ok || code != "C01" {
+			t.Errorf("%s mode: ResolveHostPolicy error = %v; want C01", tc.name, err)
+			continue
+		}
+		diagnostic := subject + " " + err.Error()
+		if !strings.Contains(diagnostic, hostedAuditModeSetting) {
+			t.Errorf("%s mode: diagnostic %q must name %s", tc.name, diagnostic, hostedAuditModeSetting)
+		}
+		if tc.private != "" && strings.Contains(diagnostic, tc.private) {
+			t.Errorf("%s mode: diagnostic exposed the setting value", tc.name)
+		}
+	}
+}
 
 func requireHostPolicyC01(t *testing.T, config map[string]any, setting string) {
 	t.Helper()
@@ -132,6 +204,7 @@ func Test_PRJ_104_HostPolicyRejectsInvalidSettingsAndAliases(t *testing.T) {
 		{"null_auditor", "agent.host.audit", map[string]any{"worker": map[string]any{}, "audit": nil}},
 		{"unknown_host_field", "agent.host", map[string]any{"worker": map[string]any{}, "unexpected": hostPrivateValue}},
 		{"unknown_auditor_field", "agent.host.audit", map[string]any{"worker": map[string]any{}, "audit": map[string]any{"alias": hostPrivateValue}}},
+		{"mode_on_worker", "agent.host.worker", map[string]any{"worker": map[string]any{"mode": "strict"}}},
 		{"empty_worker_model", "agent.host.worker.model", map[string]any{"worker": map[string]any{"model": ""}}},
 		{"nonstring_worker_effort", "agent.host.worker.effort", map[string]any{"worker": map[string]any{"effort": []any{hostPrivateValue}}}},
 		{"nonstring_audit_model", "agent.host.audit.model", map[string]any{"worker": map[string]any{}, "audit": map[string]any{"model": []any{hostPrivateValue}}}},
@@ -144,14 +217,70 @@ func Test_PRJ_104_HostPolicyRejectsInvalidSettingsAndAliases(t *testing.T) {
 		})
 	}
 
-	for _, tc := range []struct{ name, section, field string }{
-		{"unknown_worker", "agent", "default"},
-		{"unknown_auditor", "audit", "agent"},
+	for _, tc := range []struct{ section, field string }{
+		{"agent", "default"},
+		{"audit", "agent"},
+	} {
+		config := hostPolicyConfig()
+		config[tc.section].(map[string]any)[tc.field] = hostPrivateValue
+		requireHostPolicyC01(t, config, tc.section+"."+tc.field)
+	}
+}
+
+const auditCheckAgent = `
+agent:
+  default: writer
+  commands: {writer: "write {prompt}", critic: "review {prompt}"}
+`
+
+func auditCheckFixture(t *testing.T, config string) string {
+	t.Helper()
+	root := fixture(t)
+	put(t, root, "packages/alpha/SPEC.md", alphaSpecHeader+"### ALP-001\nAlpha MUST work.\n")
+	put(t, root, "fireweed.yaml", fixtureConfig+auditCheckAgent+config)
+	return root
+}
+
+func Test_PRJ_106_CheckAcceptsOmittedAndValidAuditModes(t *testing.T) {
+	for _, tc := range []struct{ name, config string }{
+		{"command_only", ""},
+		{"omitted_mode", "  host: {worker: {}, audit: {}}\naudit: {agent: critic}\n"},
+		{"strict_mode", "  host: {worker: {}, audit: {mode: strict}}\naudit: {agent: critic}\n"},
+		{"trusted_mode", "  host: {worker: {}, audit: {mode: trusted}}\naudit: {agent: critic}\n"},
+		{"role_and_alias_resolution_is_separate", "  host: {audit: {mode: trusted}}\naudit: {agent: missing}\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			config := hostPolicyConfig()
-			config[tc.section].(map[string]any)[tc.field] = hostPrivateValue
-			requireHostPolicyC01(t, config, tc.section+"."+tc.field)
+			root := auditCheckFixture(t, tc.config)
+			for _, diagnostic := range project.Check(root) {
+				if !diagnostic.Warning {
+					t.Errorf("Check reported an error for this audit mode configuration: %+v", diagnostic)
+				}
+			}
+		})
+	}
+}
+
+func Test_PRJ_106_CheckRejectsInvalidAuditModes(t *testing.T) {
+	for _, tc := range invalidHostedAuditModes {
+		t.Run(tc.name, func(t *testing.T) {
+			root := auditCheckFixture(t, `  host:
+    worker: {}
+    audit:
+      mode: `+tc.yaml+"\naudit: {agent: critic}\n")
+			diagnostics := project.Check(root)
+			found := false
+			for _, diagnostic := range diagnostics {
+				if tc.private != "" && strings.Contains(diagnostic.Path+" "+diagnostic.Message, tc.private) {
+					t.Error("Check exposed the audit mode value")
+				}
+				if !diagnostic.Warning && diagnostic.Code == "C01" && diagnostic.Path == "fireweed.yaml" &&
+					strings.Contains(diagnostic.Message, hostedAuditModeSetting) {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("Check diagnostics = %+v; want non-warning C01 at fireweed.yaml naming %s", diagnostics, hostedAuditModeSetting)
+			}
 		})
 	}
 }

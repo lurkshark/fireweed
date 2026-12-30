@@ -820,9 +820,11 @@ severity.
 ### APP-195
 delegate request MUST accept host capabilities for a held change and
 return the envelope and local payload path without printing prompt bytes
-as content. delegate status MUST recover the current ID, phase, remaining
-allowance and next action without dispatch or mutation, including after
-a lost final response.
+as content. It MUST report strict or trusted for hosted audits only,
+in plain output and data.envelope.AuditMode separately from declared
+capabilities and Fireweed checks. delegate status MUST recover the current
+ID, phase, remaining allowance and next action without dispatch or mutation,
+including after a lost final response.
 
 ### APP-196
 delegate complete MUST correlate the reported session and outcome with
@@ -838,6 +840,23 @@ including claim, attempts, warnings and next action. Failures MUST have null
 JSON data and safe diagnostics directing the caller to delegate status. Exit
 codes MUST be 0 for success, 1 for failed checks or dispatch, 2 for invalid
 input or configuration and 3 for a clean time or usage stop.
+
+### APP-198
+When a delegate operation fails, its diagnostic MUST give the reported cause
+and identify the affected path, spec ID or setting when there is one. It MUST
+include any remedy the operation supplies. It MUST exclude prompt content,
+verdict text, and captured agent or hook output.
+
+### APP-199
+When the latest settled attempt failed verification, delegate status MUST
+report its cause in the data and plain output until another invocation is
+reserved. The content limits for delegate failure diagnostics MUST apply.
+
+### APP-200
+When a held phase has no attempts left and no unsettled invocation, delegate
+status and cancel MUST name the delegate request or audit command that saves
+and blocks the change. They MUST say that it starts no work and keep any
+required stop report.
 
 ## Decisions
 

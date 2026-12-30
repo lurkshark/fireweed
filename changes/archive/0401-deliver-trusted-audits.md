@@ -4,6 +4,8 @@ bases:
     RUN-110: "33265901"
     RUN-113: 20bd1dfd
 module: runner
+phase: applied
+run: 20261230T033428-a806b4de9a45f332da2e175a
 ---
 
 ## Motivation
@@ -23,7 +25,7 @@ Keep the current invocation, cancellation and settlement interfaces.
 
 ## Added
 
-### new:audit-capabilities
+### RUN-116
 For each hosted audit RequestHost MUST require FreshHistory for an
 independent session and support for any required auditor model and effort.
 It MUST require both ToolsDisabled and FilesystemDisabled for AuditToolFree
@@ -31,7 +33,7 @@ and accept every combination for AuditTrusted. Missing required support
 MUST yield P01 identifying the requirement and remedy without reservation,
 delivery or fallback.
 
-### new:audit-envelope
+### RUN-117
 On initial delivery and recovery, RequestHost MUST set AuditMode from
 the held approved snapshot, reporting strict for AuditToolFree, trusted
 for AuditTrusted and an empty string for workers. It MUST preserve the
@@ -108,3 +110,37 @@ Keep existing round limits and Questions. Check that cancellation closes
 the packet, rejects late completion and requires the stop report before
 replacement. Preserve verify-admitted-deliveries and block-final-host-failure
 for admitted results, including saved work and recovery on exhaustion.
+
+The owner approved restarting this change from 0400 after the previous
+implementation was blocked by the frozen interface. HostEnvelope.AuditMode
+is now declared during evals. Assert its typed value directly as well as
+the omission of the empty field in encoded worker envelopes.
+
+Carry forward both observations from the earlier audit. For RUN-109,
+verify the added clause within the projected spec itself in both modes.
+The change text already includes that clause. For RUN-110, check on
+initial delivery and retry that the only read permitted is at the supplied
+packet path and only when needed for delivery. Permission to read any
+path for verification must fail the check.
+
+`fireweed verify deliver-trusted-audits --json` passed in evals with 414
+passing cases and 17 fail-first cases. Those failures map to RUN-109,
+RUN-110, RUN-113, RUN-116 and RUN-117. The baseline refuses trusted
+delivery and reports an empty AuditMode for strict delivery. Focused
+reruns confirmed the same failures after tightening the packet and
+capability assertions. The workflow admitted-delivery deadline tests passed.
+Verify reported the existing RUN-093 case-count warning.
+
+The declared HostEnvelope field compiles against the baseline. The
+implementation-writable delivery and recovery paths are in
+`packages/runner/internal/next/host.go`, and the hosted instructions and
+retry feedback are in `packages/runner/internal/next/host_audit.go`.
+## Provenance
+
+- evals 2026-12-30T03:56:58.191862245Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=431 failing=17 passing=414
+- audit 2026-12-30T03:57:23.156699204Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
+- impl 2026-12-30T04:23:58.107146072Z agent=codex fireweed=0.3.1 playbook=207a5c2f00b27912675d61410b96197c1266336521f13d85cf071b47c901ffad tests=1008 failing=0 passing=1008
+
+## Audit
+
+No findings; checked RUN-116, RUN-117, RUN-109, RUN-110, RUN-113

@@ -23,4 +23,5 @@ const (
 	AuditDisabled AuditDelivery = "disabled"
 	AuditCommand  AuditDelivery = "command"
 	AuditToolFree AuditDelivery = "tool-free"
+	AuditTrusted  AuditDelivery = "trusted"
 )

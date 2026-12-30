@@ -741,7 +741,7 @@ Delegate makes dispatch resumable by invocation ID. If a completion reply
 is lost, use status to recover the recorded result. Exact duplicate delivery
 returns that result without running verification again.
 
-Approved configuration in fireweed.yaml
+Example trusted configuration in the approved fireweed.yaml
 
   agent:
     default: writer
@@ -749,16 +749,74 @@ Approved configuration in fireweed.yaml
       writer: [local-worker, "{prompt_file}"]
       critic: [local-auditor, "{prompt_file}"]
     host:
-      worker: {model: example}
-      audit: {model: example}
+      worker: {model: gpt-6.2-sol, effort: high}
+      audit: {model: gpt-6.3-astra, effort: high, mode: trusted}
   audit: {enabled: true, agent: critic}
 
-Replace the example model and commands with your approved selections. A host
-can launch the worker directly. The command aliases are available to next,
-run, doctor and drill. Omit agent.host.audit to select the command auditor.
-When audit is due in that mode, use fireweed delegate audit <change> once and
-inspect the result. Fireweed invokes the configured audit.agent in its
-restricted audit workspace.
+Use model and effort selections your host supports. The host launches the
+selected role with the settings from the approved configuration. The separate
+command aliases remain available for command execution.
+
+With auditing enabled, omit agent.host.audit to select command audit. When
+that audit is due, run fireweed delegate audit <change> once and inspect the
+result. Fireweed invokes the configured audit.agent in its restricted audit
+workspace.
+
+In the agent.host.audit mapping, omit mode or explicitly set mode to strict
+to select strict delivery. Set mode to trusted to select trusted delivery.
+
+Request JSON
+Send one object on stdin to fireweed delegate request <change>. Set
+fresh_history to true for every hosted session. Workers also require
+cancellation to be true. Only strict hosted audit requires both tools_disabled
+and filesystem_disabled to be true. In trusted mode either or both may be
+false. Omitted capabilities count as unavailable. When agent.host requires a
+model or effort, include the configured identifier in the corresponding models
+or efforts array. Use workspace_confined to report whether the host confines
+workers to the checkout.
+
+Omit stopped_invocation_id from the first request. For a replacement,
+send stopped_invocation_id with the old invocation ID only after confirming
+that its session has stopped and status calls for the stop report.
+
+Example first request for the trusted configuration above
+
+  {"fresh_history": true, "cancellation": true,
+   "models": ["gpt-6.2-sol", "gpt-6.3-astra"], "efforts": ["high"],
+   "workspace_confined": false, "tools_disabled": false,
+   "filesystem_disabled": false}
+
+Example first strict request with model example and effort high for both roles
+
+  {"fresh_history": true, "cancellation": true, "models": ["example"],
+   "efforts": ["high"], "workspace_confined": false,
+   "tools_disabled": true, "filesystem_disabled": true}
+
+Example strict replacement request with a confirmed stop
+
+  {"fresh_history": true, "cancellation": true, "models": ["example"],
+   "efforts": ["high"], "workspace_confined": false,
+   "tools_disabled": true, "filesystem_disabled": true,
+   "stopped_invocation_id": "<id>"}
+
+Completion JSON
+Every completion requires session, role, model, effort and outcome.
+The accepted roles are worker and audit. The accepted outcomes are success,
+launch_failure, exit_failure, canceled, timeout and usage_limit. The
+invocation status is spelled cancelled. Send the audit field only for a
+successful hosted audit, with the auditor's full Audit Markdown. Fireweed
+rejects other JSON fields in requests and completions.
+
+Example worker completion for the strict configuration
+
+  {"session": "session-1", "role": "worker", "model": "example",
+   "effort": "high", "outcome": "success"}
+
+Example successful strict audit completion
+
+  {"session": "session-2", "role": "audit", "model": "example",
+   "effort": "high", "outcome": "success",
+   "audit": "## Audit\n\nNo findings\nChecked IDs: LED-001, LED-002\n"}
 
 Codex coordinator loop (pseudocode)
 
@@ -776,16 +834,19 @@ Codex coordinator loop (pseudocode)
     otherwise, when status calls for a hosted attempt:
       send host capabilities on stdin to fireweed delegate request <change> --json
       save the invocation ID outside the checkout before launching the session
-      read the role payload file and start only the selected role as described below
+      read the selected role and required model and effort from the request result
+      for an audit, read AuditMode from the request result before launching the auditor
+      start only the selected role with its payload as described below
       save the host session identifier with the invocation ID immediately after launch
-      wait for the session to finish or stop it at the invocation deadline
+      wait for the session to finish, leaving time to submit before the deadline
+      if the deadline passes, follow cancellation and recovery below and return to status
       submit the session facts and outcome to fireweed delegate complete <id> --json on stdin
     follow the returned action, or inspect delegate status after a failed call
     honor the remaining attempts and any stop for the owner
 
-Use an empty-history Codex session with the required model and effort for each
-attempt. Start it independently of the current chat. Keep the coordinator's
-conversation and control envelope out of every role session.
+For each attempt, including retries, start an independent empty-history Codex
+session with the required model and effort. Keep the coordinator's conversation
+and control envelope out of every role session.
 
 The worker receives its role payload, the held checkout and the permitted
 tools. The payload provides the change, projected spec, retained interface,
@@ -794,48 +855,74 @@ leaves its edits in the checkout and reports its outcome to the coordinator.
 The coordinator alone submits completion and Fireweed decides whether the
 phase advances.
 
-The auditor receives only the self-contained audit payload as text. It contains
-the change, projected spec, target module evals, audit playbook and verdict
-instructions, with any applicable audit feedback. Pass the packet contents
-and disable tools and filesystem access for that session. A file path is
-insufficient for delivery, and instructions in a shared checkout cannot
-enforce the auditor's read boundary. The auditor returns only a Markdown
-section beginning with ## Audit. The host reports the session facts and
-outcome separately from the verdict.
+Fireweed sets AuditMode in the request result from the held change's approved
+configuration. Never select the audit mode via stdin or infer it from the
+host's capabilities.
+
+Send the audit packet text in either strict or trusted mode. The self-contained
+packet contains the change, projected spec, target module evals, audit playbook,
+verdict instructions and any applicable audit feedback. Keep worker context and
+checkout details out of the audit session. For strict delivery, the host must
+disable tools and filesystem access for the session.
+
+Only for trusted delivery, if needed, give the auditor the supplied packet path
+(payload_path in the request result). Include these instructions before the
+first read.
+
+  Read only the packet at the supplied path. Avoid further tools, file access
+  and edits. Return only Audit Markdown beginning with ## Audit. If you cannot
+  read the packet, stop and report the failure without exploring the checkout.
+
+For inline delivery, review only the supplied text and refrain from using
+tools, accessing files or making edits. In either hosted mode, the reply
+instructions override the audit playbook's direction to edit the change file.
+The auditor returns only the ## Audit section on success. The coordinator
+reports the actual session facts and outcome, and includes the verdict in the
+audit field only on successful completion of the hosted audit session.
 
 Example round with five fresh sessions
 
-  A  Evals worker writes the initial tests. Fireweed checks fail-first evidence.
-  B  Audit session returns a finding for LED-002 with the exact clause.
+  A  The evals worker receives the initial evals payload, writes the tests in
+     the checkout and reports its outcome. Fireweed checks fail-first evidence.
+  B  The auditor receives the audit packet and returns a finding for LED-002
+     with the exact clause.
 
      ## Audit
      - LED-002: "A withdrawal MUST reject an overdraft." — No eval asserts rejection when a withdrawal exceeds the balance.
 
-  C  Evals worker gets that finding in the next payload and adds the assertion.
-  D  Re-audit is narrowed to the IDs with prior findings, here LED-002 only.
-     On a pass it returns the full required Checked IDs list, including IDs
-     that already passed.
+  C  A fresh evals worker gets that finding in the correction payload, adds
+     the assertion in the checkout and reports its outcome.
+  D  A fresh auditor receives the updated audit packet. Re-audit checks only
+     IDs with prior findings, here LED-002. On a pass it returns the full
+     required Checked IDs list, including IDs that already passed.
 
      ## Audit
      No findings
      Checked IDs: LED-001, LED-002
 
-  E  After the pass, the impl worker receives the implementation payload.
+  E  After the pass, the impl worker receives the implementation payload,
+     leaves its edits in the checkout and reports its outcome.
 
 If verification fails and the returned action permits a retry, request a new
 session. Fireweed supplies the applicable verification feedback in its payload.
+If verification fails on the last attempt, Fireweed saves the work and blocks
+the change. The owner uses fireweed recover <change> --attempt N --reason TEXT
+to resume the blocked change.
 
 What the host declares and what Fireweed checks
-The host claims fresh history, available model and effort settings,
-cancellation support and enforced tool and filesystem limits. Fresh history
-describes the session input. It says nothing about provider data retention.
-Worker confinement is an optional host claim. Fireweed checks approved inputs,
-checkout zone edits and phase transitions. Zone checks inspect the checkout and
-cannot restrict what a worker reads or writes elsewhere.
+The host reports fresh history, available model and effort settings,
+cancellation support and the tool and filesystem restrictions it actually
+enforces. Fresh history describes the session input. Providers may retain
+session data. Worker confinement is an optional host claim. Fireweed checks
+approved inputs, checkout zone edits and phase transitions. Zone checks inspect
+the checkout and cannot restrict what a worker reads or writes elsewhere.
+Trusted instructions cannot enforce tool or file access limits.
 
 Fireweed refuses the request before dispatch if required host capabilities
-are missing. Stop if your host cannot disable tools and file access for a
-hosted audit, or cannot meet the required settings for the selected role.
+are missing. For a strict audit, stop if the host cannot disable both tools
+and filesystem access. Fireweed will never fall back from strict to trusted.
+Use a host that can meet the approved mode and required settings for the
+selected role.
 Doctor agent probes, drills and challenge review are command-only. Use the
 configured commands for those operations and next for reviewed eval
 correction or replay.
@@ -855,6 +942,8 @@ Inspect delegate status from the original checkout to reconcile the recorded
 result and next action. Take blocked work and review stops to the owner. See
 fireweed help recover for explicitly restoring a blocked attempt.
 
+Submit the completion before the invocation deadline. Once Fireweed admits
+the completion, verification can continue after the deadline.
 Allow delegate complete the full verification time. If the host has a short
 foreground command limit, run completion in the background and collect its
 exit status and output when it finishes. If the process is killed during

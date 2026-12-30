@@ -65,8 +65,6 @@ func finishInvocation(ctx context.Context, repo gitstore.Repository, request mod
 			completion.entry.AttemptsRemaining++
 		}
 	} else {
-		ctx, cancel := context.WithDeadline(ctx, completion.entry.Deadline)
-		defer cancel()
 		if timeout == 0 {
 			timeout = completion.entry.Timeout
 		}
@@ -153,6 +151,7 @@ func admitDelivery(ctx context.Context, repo gitstore.Repository, key string, re
 	if err := ctx.Err(); err != nil {
 		return nil, result, err
 	}
+	// The submission deadline ends at admission. Done applies its own hook timeouts.
 	if !time.Now().Before(entry.Deadline) {
 		result.RecoveryAction = model.InvocationReserve
 		return nil, result, failure("P01", entry.Change, "invocation is expired")

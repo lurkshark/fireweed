@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"time"
 
 	"github.com/lurkshark/fireweed/packages/gitstore"
 	"github.com/lurkshark/fireweed/packages/workflow/model"
@@ -122,9 +121,6 @@ func (completion *invocationCompletion) rollback(cause error, undo func() error)
 func (completion *invocationCompletion) checkPublication(state model.State) error {
 	if completion == nil {
 		return nil
-	}
-	if !time.Now().Before(completion.entry.Deadline) {
-		return failure("P01", state.Change.Path, "invocation expired during completion")
 	}
 	_, err := approvedInvocationPlaybook(state)
 	return err

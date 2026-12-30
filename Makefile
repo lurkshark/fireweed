@@ -13,8 +13,16 @@ build:
 test:
 	go test ./...
 
+# Divide race tests by the first spec ID. The complementary filter also
+# runs tests without a spec ID. Limit competing Git-heavy fixture suites.
+even_specs := ^Test_[A-Z]+_[0-9][0-9][02468]_
+
+# Some fixtures launch the race-instrumented test binary as a helper.
+# Avoid the race detector's one-second exit delay on every such invocation.
+check: export GORACE := $(GORACE) atexit_sleep_ms=0
 check:
-	go test -race ./...
+	go test -race -p 2 -run '$(even_specs)' ./...
+	go test -race -p 2 -skip '$(even_specs)' ./...
 	go vet ./...
 
 # Builds all four archives and the tap formula without tokens or publication.

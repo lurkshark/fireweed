@@ -637,6 +637,12 @@ func nextAssertExhaustedBlock(t *testing.T, f nextFixture, r runner.NextResult, 
 
 func assertSavedBlock(t *testing.T, root, slug, path, phaseHead string, err error) string {
 	t.Helper()
+	assertBlockCommit(t, root, slug, path, phaseHead)
+	return assertSavedAttempt(t, root, slug, err)
+}
+
+func assertBlockCommit(t *testing.T, root, slug, path, phaseHead string) {
+	t.Helper()
 	if parents := strings.Fields(nextGit(t, root, "rev-list", "--parents", "-n", "1", "HEAD")); len(parents) != 2 || parents[1] != phaseHead {
 		t.Errorf("block commit parents = %v, want held phase HEAD %s", parents[1:], phaseHead)
 	}
@@ -652,7 +658,6 @@ func assertSavedBlock(t *testing.T, root, slug, path, phaseHead string, err erro
 	if _, currentErr := workflow.Current(root, slug); currentErr == nil {
 		t.Error("blocked change still held")
 	}
-	return assertSavedAttempt(t, root, slug, err)
 }
 
 func assertSavedAttempt(t *testing.T, root, slug string, err error) string {

@@ -3,6 +3,8 @@ bases:
     AST-098: 9f937df2
     AST-099: 3ee43aa0
 module: assets
+phase: applied
+run: 20261230T042417-f35cde08ef175be14c7b8feb
 ---
 
 ## Motivation
@@ -20,7 +22,7 @@ Keep the shared audit playbook and ordinary command guides unchanged.
 
 ## Added
 
-### new:audit-mode-examples
+### AST-106
 Delegate help MUST show mode trusted in a hosted audit mapping with
 distinct command aliases, model and effort for each role, and a matching
 request with tools_disabled and filesystem_disabled false. It MUST explain
@@ -85,3 +87,24 @@ delivery give the restriction before the first read. If the packet is
 unreadable, stop instead of exploring the checkout. Submit the verdict
 in audit only on successful completion. Keep the built-in playbook's
 file-edit instruction subordinate to the hosted reply instructions.
+
+The delegate evals parse the displayed configuration and requests and compare
+the hosted selections. The baseline fails the new coverage for AST-098,
+AST-099 and AST-106. The existing strict JSON, completion and deadline checks
+pass. The implementation can update the delegate page in
+`packages/assets/internal/content/command_help.go` through the existing
+`CommandHelp` entry point.
+
+Controller verification generated the expected failing cases for the three
+assigned IDs. Full verification stopped at the unrelated AST-053 TypeScript
+recipe baseline. A standalone rerun reproduced Node reporting `EPERM` from
+`spawnSync`.
+## Audit
+
+No findings; checked AST-106, AST-098, AST-099
+## Provenance
+
+- evals 2026-12-30T04:30:54.529436313Z agent=codex fireweed=0.3.1 playbook=8166530e0229b7590dd653f9fa89410297de4d1dc86a99a4be123a7c6c8208a6 tests=216 failing=4 passing=212
+- audit 2026-12-30T04:31:12.091070862Z agent=codex fireweed=0.3.1 playbook=d07165ee60a1dfc33c7fb7539847425d0d782bf03907a858ad0efd72bb5ac5e3 tests=0 failing=0 passing=0
+- impl 2026-12-30T04:52:17.695035815Z agent=codex fireweed=0.3.1 playbook=207a5c2f00b27912675d61410b96197c1266336521f13d85cf071b47c901ffad tests=2305 failing=0 passing=2305
+

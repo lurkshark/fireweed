@@ -209,7 +209,7 @@ func (f delegateFixture) call(t *testing.T, dir, input string, args ...string) (
 	if ctx.Err() != nil || cmd.ProcessState == nil {
 		t.Fatalf("delegate %v did not complete: %v", args, err)
 	}
-	for _, secret := range []string{delegatePrivate, delegateRaw, delegateFinding} {
+	for _, secret := range []string{delegatePrivate, delegateRaw, delegateFinding, delegateMalformedVerdict} {
 		if strings.Contains(out.String()+stderr.String(), secret) {
 			t.Errorf("delegate %v disclosed payload or raw output %q", args, secret)
 		}

@@ -415,15 +415,20 @@ and how to inspect full context.
 
 ### AST-098
 CommandHelp for delegate MUST contrast manual start, context, verify and
-done with resumable dispatch. It MUST show a Codex coordinator loop for
-a findings round and re-audit, specifying exactly what each session
-receives and returns. It MUST describe the command auditor alternative.
+done with resumable dispatch and describe command audit. Its Codex loop
+MUST show each independent empty-history session's inputs, required
+selections and replies through findings and re-audit. It MUST show packet
+text for either hosted mode and, only when needed for trusted delivery,
+the supplied path with instructions to read only that packet, avoid
+further tools, file access and edits, and return Audit Markdown.
 
 ### AST-099
-The guide MUST distinguish host claims about fresh history and tool limits
-from Fireweed input, zone and transition checks. It MUST explain refusal,
-interruption, stale completion and owner recovery. It MUST identify the
-command-only scope of doctor, drills and challenge review.
+The guide MUST distinguish host declarations from Fireweed input, zone
+and transition checks, explaining that hosts report fresh history and
+actual restrictions and that trusted instructions cannot enforce tool or
+file limits. It MUST explain refusal, interruption, stale completion and
+owner recovery. It MUST identify the command-only scope of doctor, drills
+and challenge review.
 
 ### AST-100
 The guide MUST state that claims, invocations, saved attempts and
@@ -446,6 +451,33 @@ client tool flags from an adapter sandbox and describe independent
 credentials and restricted audit inputs. It MUST warn that a denied
 permission request can fail an invocation after its edits are complete and
 that raw JSON output can make the doctor reply check pass without a reply.
+
+### AST-103
+CommandHelp for delegate MUST show complete JSON objects for a request, a
+worker completion and a successful audit completion. Together they MUST use
+the exact fields fresh_history, cancellation, models, efforts,
+workspace_confined, tools_disabled, filesystem_disabled,
+stopped_invocation_id, session, role, model, effort, outcome and audit.
+
+### AST-104
+The guide MUST state which fields are required and when to send
+stopped_invocation_id and audit. It MUST list the accepted roles worker and
+audit, and the outcomes success, launch_failure, exit_failure, canceled,
+timeout and usage_limit. It MUST say that other fields are rejected.
+
+### AST-105
+The guide MUST tell coordinators to submit a completion before the invocation
+deadline and explain that verification can continue after it. It MUST explain
+that a failed verification on the last attempt saves the work and blocks the
+change, and that the owner uses recover to resume it.
+
+### AST-106
+Delegate help MUST show mode trusted in a hosted audit mapping with
+distinct command aliases, model and effort for each role, and a matching
+request with tools_disabled and filesystem_disabled false. It MUST explain
+that omitting the mapping selects command audit, while omitting mode in
+the mapping or specifying strict selects strict delivery. It MUST require
+both flags true only for strict and rule out fallback to trusted.
 
 ## Decisions
 
